@@ -11,7 +11,7 @@ class PinWidgetReceiver : BroadcastReceiver() {
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         val noteId = intent.getStringExtra("note_id") ?: return
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
-        context.getSharedPreferences("notes", Context.MODE_PRIVATE)
+        NoteStore.prefs(context)
             .edit().putString("linked_$id", noteId).apply()
         MemoWidget.update(context, AppWidgetManager.getInstance(context), id)
     }

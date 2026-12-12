@@ -1,0 +1,5 @@
+<paths>
+    <!-- Fotos de la cámara antes de importarlas, e imágenes generadas para compartir. -->
+    <cache-path name="camera" path="camera/"/>
+    <cache-path name="share" path="share/"/>
+</paths>

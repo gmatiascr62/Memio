@@ -4,9 +4,11 @@ Notas adhesivas para Android que podés fijar como widget en la pantalla de inic
 
 ## Funciones
 
-- Crear, editar y eliminar notas con 5 colores.
+- Crear, editar y borrar notas con 5 colores.
+- Agregar fotos dentro de la nota, de la galería o la cámara, justo donde está el cursor.
+- Compartir una nota como imagen JPG («📤 Compartir»), tal como se ve en la app.
 - Fijar cualquier nota como widget desde la app («📌 Fijar»).
-- Widgets redimensionables desde 1x1; el texto se centra y se achica para entrar.
+- Widgets redimensionables desde 1x1 que muestran texto y fotos; se deslizan si la nota es larga.
 - Tocar un widget abre su nota para editarla, con la opción «Cambiar nota».
 
 ## Requisitos
@@ -33,8 +35,12 @@ pestaña **Actions** → última ejecución de «Compilar APK Memio» → artefa
 | --- | --- |
 | `SplashActivity.kt` | Pantalla de bienvenida. |
 | `MainActivity.kt` | Lista de notas, editor y selección de nota para un widget. |
+| `NoteStore.kt` | Lectura y guardado de notas e imágenes. |
 | `MemoWidget.kt` | Proveedor del widget: dibuja la nota vinculada. |
+| `NoteWidgetService.kt` | Filas deslizables del widget (texto e imágenes). |
 | `PinWidgetReceiver.kt` | Vincula la nota con el widget recién fijado. |
 
-Las notas se guardan como JSON en `SharedPreferences` (`notes` → `all_notes`), y
-cada widget guarda la nota que muestra en `linked_<widgetId>`.
+Las notas se guardan como JSON en `SharedPreferences` (`notes` → `all_notes`). Cada nota
+tiene `blocks`: texto e imágenes en orden. Las imágenes se copian achicadas a
+`files/images/` y se borran cuando ninguna nota las usa. Cada widget guarda la nota que
+muestra en `linked_<widgetId>`.

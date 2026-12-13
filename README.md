@@ -5,6 +5,9 @@ Notas adhesivas para Android que podés fijar como widget en la pantalla de inic
 ## Funciones
 
 - Crear, editar y borrar notas con 5 colores.
+- Tareas con casilla (botón ✓): se tildan desde el editor, la tarjeta o el widget, y las hechas quedan tachadas.
+- Recordatorios por tarea (botón 🔔) con fecha, hora y repetición diaria, semanal o mensual.
+  La notificación trae «✓ Hecho» y «Posponer 10 min».
 - Agregar fotos dentro de la nota, de la galería o la cámara, justo donde está el cursor.
 - Compartir una nota como imagen JPG («📤 Compartir»), tal como se ve en la app.
 - Fijar cualquier nota como widget desde la app («📌 Fijar»).
@@ -37,7 +40,9 @@ pestaña **Actions** → última ejecución de «Compilar APK Memio» → artefa
 | `MainActivity.kt` | Lista de notas, editor y selección de nota para un widget. |
 | `NoteStore.kt` | Lectura y guardado de notas e imágenes. |
 | `MemoWidget.kt` | Proveedor del widget: dibuja la nota vinculada. |
-| `NoteWidgetService.kt` | Filas deslizables del widget (texto e imágenes). |
+| `NoteWidgetService.kt` | Filas deslizables del widget (texto, tareas e imágenes). |
+| `WidgetActionActivity.kt` | Recibe los toques del widget: tildar una tarea o abrir la nota. |
+| `Reminders.kt` | Alarmas y notificaciones de los recordatorios. |
 | `PinWidgetReceiver.kt` | Vincula la nota con el widget recién fijado. |
 
 Las notas se guardan como JSON en `SharedPreferences` (`notes` → `all_notes`). Cada nota

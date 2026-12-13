@@ -1,6 +1,18 @@
 package com.memio.notes
 
+import android.Manifest
 import android.app.Activity
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.content.pm.PackageManager
+import android.graphics.Paint
+import android.graphics.Path
+import android.text.TextWatcher
+import android.text.style.ForegroundColorSpan
+import android.text.style.ReplacementSpan
+import android.text.style.StrikethroughSpan
+import java.util.Calendar
+import kotlin.math.abs
 import android.app.AlertDialog
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -33,6 +45,7 @@ import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -52,6 +65,8 @@ class MainActivity : Activity() {
     private val cocoa = Color.rgb(109, 75, 53)
     private val danger = Color.rgb(170, 58, 48)
     private val inkTint = Color.argb(28, 66, 48, 32)
+    private val doneInk = Color.argb(130, 66, 48, 32)
+    private var restyling = false
     private val prefs by lazy { NoteStore.prefs(this) }
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
 
@@ -64,6 +79,50 @@ class MainActivity : Activity() {
 
     /** Imagen dentro del texto del editor; [file] es el nombre guardado en la nota. */
     private class NoteImageSpan(drawable: Drawable, val file: String) : ImageSpan(drawable, DynamicDrawableSpan.ALIGN_BOTTOM)
+
+    /** Casilla al principio de una línea de tarea; guarda los datos de la tarea. */
+    private inner class TaskSpan(val id: String, var done: Boolean, var remindAt: Long, var repeat: String) : ReplacementSpan() {
+        private val radius = dp(10).toFloat()
+
+        override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
+            fm?.let { paint.getFontMetricsInt(it) }
+            return dp(34) + if (remindAt > 0) dp(22) else 0
+        }
+
+        override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float,
+                          top: Int, y: Int, bottom: Int, paint: Paint) {
+            val cx = x + dp(2) + radius
+            val cy = y + (paint.ascent() + paint.descent()) / 2
+            val brush = Paint(Paint.ANTI_ALIAS_FLAG)
+            if (done) {
+                brush.color = cocoa
+                canvas.drawCircle(cx, cy, radius, brush)
+                brush.color = Color.WHITE
+                brush.style = Paint.Style.STROKE
+                brush.strokeWidth = dp(2).toFloat()
+                brush.strokeCap = Paint.Cap.ROUND
+                brush.strokeJoin = Paint.Join.ROUND
+                canvas.drawPath(Path().apply {
+                    moveTo(cx - radius * 0.45f, cy + radius * 0.05f)
+                    lineTo(cx - radius * 0.12f, cy + radius * 0.38f)
+                    lineTo(cx + radius * 0.48f, cy - radius * 0.3f)
+                }, brush)
+            } else {
+                brush.color = cocoa
+                brush.style = Paint.Style.STROKE
+                brush.strokeWidth = dp(2).toFloat()
+                canvas.drawCircle(cx, cy, radius - dp(1), brush)
+            }
+            if (remindAt > 0) {
+                val bell = Paint(paint).apply { textSize = paint.textSize * 0.7f }
+                canvas.drawText("🔔", x + dp(30), y.toFloat(), bell)
+            }
+        }
+    }
+
+    /** Estilos de las tareas tildadas; se recalculan con cada cambio del texto. */
+    private class DoneStrike : StrikethroughSpan()
+    private class DoneColor(color: Int) : ForegroundColorSpan(color)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -90,6 +149,11 @@ class MainActivity : Activity() {
             return
         }
         showHome()
+        val openNote = intent.getStringExtra("open_note")
+        if (savedInstanceState == null && openNote != null) {
+            window.decorView.post { if (NoteStore.indexOf(notes(), openNote) >= 0) editNote(openNote) }
+            return
+        }
         if (savedInstanceState == null && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
             val linked = prefs.getString("linked_$widgetId", null)
             window.decorView.post {
@@ -140,13 +204,7 @@ class MainActivity : Activity() {
 
     private fun notes(): JSONArray = NoteStore.all(this)
 
-    private fun save(notes: JSONArray) {
-        prefs.edit().putString("all_notes", notes.toString()).commit()
-        NoteStore.cleanupImages(this)
-        val manager = AppWidgetManager.getInstance(this)
-        val component = ComponentName(this, MemoWidget::class.java)
-        manager.getAppWidgetIds(component).forEach { MemoWidget.update(this, manager, it) }
-    }
+    private fun save(notes: JSONArray) = NoteStore.saveAll(this, notes)
 
     private fun label(text: String, size: Float, bold: Boolean = false): TextView =
         TextView(this).apply {
@@ -190,8 +248,35 @@ class MainActivity : Activity() {
     private fun noteBackground(color: Int) =
         GradientDrawable().apply { setColor(MemoWidget.colors[color]); cornerRadius = dp(18).toFloat() }
 
-    /** Texto e imágenes de una nota, en orden, centrados como en el widget. */
-    private fun noteContent(blocks: List<NoteStore.Block>, width: Int): LinearLayout {
+    private fun styleTaskText(view: TextView, done: Boolean) {
+        view.paintFlags = if (done) view.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG else view.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+        view.setTextColor(if (done) doneInk else ink)
+    }
+
+    /** Fila de tarea: casilla, texto y, si tiene, la hora del recordatorio. Con [noteId] la casilla se puede tocar. */
+    private fun taskRow(task: NoteStore.Block.Task, noteId: String?): LinearLayout {
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(2), 0, dp(2)) }
+        val check = ImageView(this).apply {
+            setImageResource(if (task.done) R.drawable.task_checked else R.drawable.task_unchecked)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            contentDescription = "Tildar tarea"
+        }
+        row.addView(check, LinearLayout.LayoutParams(dp(34), dp(34)))
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val title = label(task.text, 18f).also { styleTaskText(it, task.done) }
+        texts.addView(title)
+        if (task.remindAt > 0) texts.addView(label(Reminders.label(task.remindAt, task.repeat), 12f).apply { alpha = 0.7f })
+        row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
+        if (noteId != null) check.setOnClickListener {
+            val updated = NoteStore.updateTask(this, noteId, task.id) { it.copy(done = !it.done) } ?: return@setOnClickListener
+            check.setImageResource(if (updated.done) R.drawable.task_checked else R.drawable.task_unchecked)
+            styleTaskText(title, updated.done)
+        }
+        return row
+    }
+
+    /** Texto, tareas e imágenes de una nota, en orden; el texto va centrado como en el widget. */
+    private fun noteContent(blocks: List<NoteStore.Block>, width: Int, noteId: String? = null): LinearLayout {
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         if (blocks.isEmpty()) content.addView(label("Nota vacía", 19f).apply { gravity = Gravity.CENTER })
         blocks.forEach { block ->
@@ -200,6 +285,8 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER
                     setPadding(0, dp(4), 0, dp(4))
                 })
+                is NoteStore.Block.Task -> content.addView(taskRow(block, noteId),
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 is NoteStore.Block.Image -> {
                     val bitmap = NoteStore.loadBitmap(this, block.file, width) ?: return@forEach
                     content.addView(ImageView(this).apply {
@@ -252,7 +339,7 @@ class MainActivity : Activity() {
                 elevation = dp(3).toFloat()
                 background = noteBackground(color)
             }
-            card.addView(noteContent(NoteStore.blocks(note), cardContentWidth()).apply {
+            card.addView(noteContent(NoteStore.blocks(note), cardContentWidth(), noteId).apply {
                 minimumHeight = dp(65)
                 gravity = Gravity.CENTER
                 setOnClickListener { editNote(noteId) }
@@ -319,13 +406,19 @@ class MainActivity : Activity() {
         return NoteImageSpan(drawable, file)
     }
 
-    /** Convierte los bloques en texto editable: cada imagen va en su propia línea. */
+    /** Convierte los bloques en texto editable: cada imagen y cada tarea van en su propia línea. */
     private fun toEditable(blocks: List<NoteStore.Block>): SpannableStringBuilder {
         val text = SpannableStringBuilder()
         blocks.forEach { block ->
             if (text.isNotEmpty() && text[text.length - 1] != '\n') text.append('\n')
             when (block) {
                 is NoteStore.Block.Text -> text.append(block.text)
+                is NoteStore.Block.Task -> {
+                    val start = text.length
+                    text.append(TASK_CHAR)
+                    text.setSpan(TaskSpan(block.id, block.done, block.remindAt, block.repeat), start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    text.append(block.text)
+                }
                 is NoteStore.Block.Image -> {
                     val start = text.length
                     text.append(IMAGE_CHAR)
@@ -337,24 +430,200 @@ class MainActivity : Activity() {
         return text
     }
 
-    /** Lee el texto del editor y lo separa en bloques de texto e imagen, en orden. */
+    private fun clean(part: CharSequence) = part.toString().replace(IMAGE_CHAR.toString(), "").replace(TASK_CHAR.toString(), "")
+
+    /** Lee el texto del editor línea por línea y lo separa en bloques de texto, tarea e imagen, en orden. */
     private fun readBlocks(text: Spanned): List<NoteStore.Block> {
         val blocks = mutableListOf<NoteStore.Block>()
-        fun addText(part: String) {
-            val clean = part.replace(IMAGE_CHAR.toString(), "").trim('\n')
-            if (clean.isNotBlank()) blocks += NoteStore.Block.Text(clean)
+        val buffer = StringBuilder()
+        fun flush() {
+            val part = buffer.toString().trim('\n')
+            if (part.isNotBlank()) blocks += NoteStore.Block.Text(part)
+            buffer.setLength(0)
         }
-        var position = 0
-        text.getSpans(0, text.length, NoteImageSpan::class.java)
-            .filter { text.getSpanStart(it) < text.getSpanEnd(it) }
-            .sortedBy { text.getSpanStart(it) }
-            .forEach { span ->
-                addText(text.substring(position, text.getSpanStart(span)))
-                blocks += NoteStore.Block.Image(span.file)
-                position = text.getSpanEnd(span)
+        var lineStart = 0
+        while (true) {
+            val lineEnd = text.indexOf('\n', lineStart).let { if (it < 0) text.length else it }
+            val images = text.getSpans(lineStart, lineEnd, NoteImageSpan::class.java)
+                .filter { text.getSpanStart(it) in lineStart until lineEnd && text.getSpanStart(it) < text.getSpanEnd(it) }
+                .sortedBy { text.getSpanStart(it) }
+            val task = taskSpanAt(text, lineStart)
+            if (task != null) {
+                flush()
+                val title = clean(text.subSequence(lineStart + 1, lineEnd)).trim()
+                if (title.isNotEmpty()) blocks += NoteStore.Block.Task(task.id, title, task.done, task.remindAt, task.repeat)
+                images.forEach { blocks += NoteStore.Block.Image(it.file) }
+            } else {
+                var position = lineStart
+                images.forEach { image ->
+                    buffer.append(clean(text.subSequence(position, text.getSpanStart(image))))
+                    flush()
+                    blocks += NoteStore.Block.Image(image.file)
+                    position = text.getSpanEnd(image)
+                }
+                buffer.append(clean(text.subSequence(position, lineEnd))).append('\n')
             }
-        addText(text.substring(position))
+            if (lineEnd >= text.length) break
+            lineStart = lineEnd + 1
+        }
+        flush()
         return blocks
+    }
+
+    /** La casilla de la línea que empieza en [lineStart], si esa línea es una tarea. */
+    private fun taskSpanAt(text: Spanned, lineStart: Int): TaskSpan? {
+        if (lineStart >= text.length || text[lineStart] != TASK_CHAR) return null
+        return text.getSpans(lineStart, lineStart + 1, TaskSpan::class.java)
+            .firstOrNull { text.getSpanStart(it) == lineStart && text.getSpanEnd(it) == lineStart + 1 }
+    }
+
+    private fun lineStartOf(text: CharSequence, position: Int): Int =
+        if (position <= 0) 0 else text.lastIndexOf('\n', position - 1) + 1
+
+    private fun lineEndOf(text: CharSequence, position: Int): Int =
+        text.indexOf('\n', position).let { if (it < 0) text.length else it }
+
+    private fun newTaskMarker(): SpannableString = SpannableString(TASK_CHAR.toString()).apply {
+        setSpan(TaskSpan(UUID.randomUUID().toString(), false, 0, Reminders.NONE), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+
+    /** Tacha las tareas hechas y borra casillas sueltas (por ejemplo, pegadas sin su tarea). */
+    private fun restyle(text: Editable) {
+        // Borrar una casilla suelta vuelve a disparar el TextWatcher, que llama acá de nuevo.
+        if (restyling) return
+        restyling = true
+        try { restyleNow(text) } finally { restyling = false }
+    }
+
+    private fun restyleNow(text: Editable) {
+        text.getSpans(0, text.length, DoneStrike::class.java).forEach { text.removeSpan(it) }
+        text.getSpans(0, text.length, DoneColor::class.java).forEach { text.removeSpan(it) }
+        var i = text.length - 1
+        while (i >= 0) {
+            if (text[i] == TASK_CHAR && (i != lineStartOf(text, i) || taskSpanAt(text, i) == null)) {
+                text.getSpans(i, i + 1, TaskSpan::class.java).forEach { text.removeSpan(it) }
+                text.delete(i, i + 1)
+            }
+            i--
+        }
+        text.getSpans(0, text.length, TaskSpan::class.java).forEach { span ->
+            val start = text.getSpanStart(span)
+            if (start < 0 || start >= text.getSpanEnd(span) || !span.done) return@forEach
+            val end = lineEndOf(text, start)
+            if (end > start + 1) {
+                text.setSpan(DoneStrike(), start + 1, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                text.setSpan(DoneColor(doneInk), start + 1, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+    }
+
+    /** Vuelve a poner la casilla para que el editor la redibuje (y le recalcule el ancho). */
+    private fun refreshSpan(text: Editable, span: TaskSpan) {
+        val start = text.getSpanStart(span)
+        val end = text.getSpanEnd(span)
+        if (start < 0) return
+        text.removeSpan(span)
+        text.setSpan(span, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        restyle(text)
+    }
+
+    /**
+     * Enter al final de una tarea crea otra tarea debajo; Enter en una tarea vacía termina la lista.
+     * [newline] es la posición del salto de línea recién escrito.
+     */
+    private fun continueList(text: Editable, newline: Int) {
+        val previous = lineStartOf(text, newline)
+        val task = taskSpanAt(text, previous) ?: return
+        if (clean(text.subSequence(previous + 1, newline)).isBlank()) {
+            text.removeSpan(task)
+            text.delete(previous, newline + 1)
+        } else {
+            text.insert(newline + 1, newTaskMarker())
+        }
+    }
+
+    /** Botón ✓: convierte en tarea la línea del cursor (o las seleccionadas), o le saca la casilla si ya era tarea. */
+    private fun toggleTaskLines(input: EditText) {
+        val text = input.text
+        val from = lineStartOf(text, input.selectionStart.coerceAtLeast(0))
+        val to = lineStartOf(text, input.selectionEnd.coerceAtLeast(0))
+        val starts = generateSequence(from) { lineEndOf(text, it) + 1 }.takeWhile { it <= to && it <= text.length }.toList()
+        val allTasks = starts.all { taskSpanAt(text, it) != null }
+        starts.asReversed().forEach { start ->
+            val task = taskSpanAt(text, start)
+            if (allTasks && task != null) {
+                text.removeSpan(task)
+                text.delete(start, start + 1)
+            } else if (task == null) {
+                val isImageLine = text.getSpans(start, lineEndOf(text, start), NoteImageSpan::class.java).isNotEmpty()
+                if (!isImageLine) text.insert(start, newTaskMarker())
+            }
+        }
+        input.requestFocus()
+    }
+
+    /** Botón 🔔: recordatorio para la tarea de la línea del cursor (si no era tarea, la convierte). */
+    private fun reminderForCurrentLine(input: EditText) {
+        val text = input.text
+        val start = lineStartOf(text, input.selectionStart.coerceAtLeast(0))
+        if (text.getSpans(start, lineEndOf(text, start), NoteImageSpan::class.java).isNotEmpty()) {
+            toast("Poné el cursor en la línea de una tarea")
+            return
+        }
+        if (taskSpanAt(text, start) == null) text.insert(start, newTaskMarker())
+        val task = taskSpanAt(text, start) ?: return
+        if (task.remindAt > 0) {
+            AlertDialog.Builder(this).setTitle("Recordatorio")
+                .setMessage(Reminders.label(task.remindAt, task.repeat))
+                .setPositiveButton("Cambiar") { _, _ -> pickReminder(text, task) }
+                .setNeutralButton("Quitar") { _, _ ->
+                    task.remindAt = 0
+                    task.repeat = Reminders.NONE
+                    refreshSpan(text, task)
+                }
+                .setNegativeButton("Cancelar", null).show()
+        } else {
+            pickReminder(text, task)
+        }
+    }
+
+    /** Pide fecha, hora y repetición, y se las pone a la tarea. Se activa al guardar la nota. */
+    private fun pickReminder(text: Editable, task: TaskSpan) {
+        val calendar = Calendar.getInstance().apply {
+            if (task.remindAt > System.currentTimeMillis()) timeInMillis = task.remindAt
+            else { add(Calendar.HOUR_OF_DAY, 1); set(Calendar.MINUTE, 0) }
+        }
+        DatePickerDialog(this, { _, year, month, day ->
+            calendar.set(year, month, day)
+            TimePickerDialog(this, picked@{ _, hour, minute ->
+                calendar.set(Calendar.HOUR_OF_DAY, hour)
+                calendar.set(Calendar.MINUTE, minute)
+                calendar.set(Calendar.SECOND, 0)
+                calendar.set(Calendar.MILLISECOND, 0)
+                if (calendar.timeInMillis <= System.currentTimeMillis()) {
+                    toast("Elegí una hora que todavía no haya pasado")
+                    return@picked
+                }
+                val repeats = arrayOf(Reminders.NONE, Reminders.DAILY, Reminders.WEEKLY, Reminders.MONTHLY)
+                AlertDialog.Builder(this).setTitle("¿Se repite?")
+                    .setItems(arrayOf("No se repite", "Todos los días", "Todas las semanas", "Todos los meses")) { _, which ->
+                        task.remindAt = calendar.timeInMillis
+                        task.repeat = repeats[which]
+                        refreshSpan(text, task)
+                        askNotificationPermission()
+                        toast(Reminders.label(task.remindAt, task.repeat) + " · se activa al guardar")
+                    }.show()
+            }, calendar.get(Calendar.HOUR_OF_DAY), calendar.get(Calendar.MINUTE), android.text.format.DateFormat.is24HourFormat(this)).show()
+        }, calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH)).apply {
+            datePicker.minDate = System.currentTimeMillis() - 1000
+        }.show()
+    }
+
+    private fun askNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATIONS)
+        }
     }
 
     private fun showEditor(noteId: String?, fromWidget: Int, blocks: List<NoteStore.Block>, color: Int, initial: String) {
@@ -383,19 +652,60 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(16), dp(16), dp(16))
             background = noteBackground(color)
             setText(toEditable(blocks))
+            restyle(text)
             setSelection(text.length)
         }
         root.addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(12) })
         val state = Editor(noteId, fromWidget, input, color, initial)
         editor = state
 
-        // Tocar una imagen ofrece quitarla.
+        // Tocar una casilla la tilda; tocar una imagen ofrece quitarla. Si el dedo se movió, era para desplazar.
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
+        var downX = 0f
+        var downY = 0f
         input.setOnTouchListener { view, event ->
-            if (event.action == MotionEvent.ACTION_UP) imageSpanAt(input, event)?.let { span -> view.post { confirmRemoveImage(input, span) } }
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> { downX = event.x; downY = event.y }
+                MotionEvent.ACTION_UP -> if (abs(event.x - downX) < slop && abs(event.y - downY) < slop) {
+                    val task = taskSpanAtTouch(input, event)
+                    if (task != null) {
+                        view.post {
+                            task.done = !task.done
+                            refreshSpan(input.text, task)
+                        }
+                    } else {
+                        imageSpanAt(input, event)?.let { span -> view.post { confirmRemoveImage(input, span) } }
+                    }
+                }
+            }
             false
         }
 
+        input.addTextChangedListener(object : TextWatcher {
+            private var busy = false
+            private var newline = -1
+            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
+                // Algunos teclados mandan el Enter junto con la palabra que se estaba escribiendo.
+                newline = if (!busy && count > before && s[start + count - 1] == '\n') start + count - 1 else -1
+            }
+            override fun afterTextChanged(text: Editable) {
+                if (busy) return
+                busy = true
+                try {
+                    if (newline >= 0) continueList(text, newline)
+                    restyle(text)
+                } finally {
+                    busy = false
+                    newline = -1
+                }
+            }
+        })
+
         val palette = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, 0) }
+        palette.addView(pillButton("✓", ink, fill = inkTint, size = 20f, radius = 22) { toggleTaskLines(input) }.apply {
+            contentDescription = "Convertir en tarea"
+        }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(4) })
         val swatches = MemoWidget.colors.indices.map { i -> View(this).apply { contentDescription = "Color ${i + 1}" } }
         // El color elegido se marca con un borde oscuro.
         fun paintSwatches() = swatches.forEachIndexed { i, view ->
@@ -411,9 +721,12 @@ class MainActivity : Activity() {
                 input.background = noteBackground(i)
                 paintSwatches()
             }
-            palette.addView(view, LinearLayout.LayoutParams(dp(38), dp(38)).apply { setMargins(dp(8), 0, dp(8), 0) })
+            palette.addView(view, LinearLayout.LayoutParams(dp(32), dp(32)).apply { setMargins(dp(5), 0, dp(5), 0) })
         }
         paintSwatches()
+        palette.addView(pillButton("🔔", ink, fill = inkTint, size = 18f, radius = 22) { reminderForCurrentLine(input) }.apply {
+            contentDescription = "Recordatorio"
+        }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(4) })
         root.addView(palette)
 
         val tools = LinearLayout(this).apply { setPadding(0, dp(12), 0, 0) }
@@ -429,6 +742,18 @@ class MainActivity : Activity() {
 
         setContentView(root)
         input.requestFocus()
+    }
+
+    /** La casilla tocada, si el toque cayó sobre el círculo al principio de una tarea. */
+    private fun taskSpanAtTouch(input: EditText, event: MotionEvent): TaskSpan? {
+        val layout = input.layout ?: return null
+        val x = event.x - input.totalPaddingLeft + input.scrollX
+        val y = event.y - input.totalPaddingTop + input.scrollY
+        if (y < 0 || y > layout.height || x > dp(34)) return null
+        val line = layout.getLineForVertical(y.toInt())
+        val start = layout.getLineStart(line)
+        if (start != lineStartOf(input.text, start)) return null
+        return taskSpanAt(input.text, start)
     }
 
     private fun imageSpanAt(input: EditText, event: MotionEvent): NoteImageSpan? {
@@ -659,6 +984,9 @@ class MainActivity : Activity() {
     companion object {
         private const val REQ_GALLERY = 1
         private const val REQ_CAMERA = 2
+        private const val REQ_NOTIFICATIONS = 3
+        /** Carácter que ocupa el lugar de la casilla al principio de cada tarea en el editor. */
+        private const val TASK_CHAR = '\uE000'
         /** Carácter que ocupa el lugar de cada imagen dentro del texto del editor. */
         private const val IMAGE_CHAR = '￼'
         private const val MAX_SHARE_HEIGHT = 16000

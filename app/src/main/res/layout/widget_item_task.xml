@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/item_task" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingVertical="3dp">
+    <ImageView android:id="@+id/task_check" android:layout_width="30dp" android:layout_height="30dp" android:padding="4dp" android:src="@drawable/task_unchecked" android:contentDescription="Tildar tarea"/>
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="4dp" android:orientation="vertical">
+        <TextView android:id="@+id/task_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#382C19" android:textSize="15sp"/>
+        <TextView android:id="@+id/task_reminder" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#8A382C19" android:textSize="11sp" android:visibility="gone"/>
+    </LinearLayout>
+</LinearLayout>

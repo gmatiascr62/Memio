@@ -3,6 +3,7 @@ package com.memio.notes
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -20,6 +21,11 @@ class MemoWidget : AppWidgetProvider() {
         )
         private val backgrounds = intArrayOf(R.drawable.note_color_0, R.drawable.note_color_1, R.drawable.note_color_2, R.drawable.note_color_3, R.drawable.note_color_4)
 
+        fun updateAll(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            manager.getAppWidgetIds(ComponentName(context, MemoWidget::class.java)).forEach { update(context, manager, it) }
+        }
+
         /** Dibuja el widget: una lista deslizable con el texto y las imágenes de la nota vinculada. */
         fun update(context: Context, manager: AppWidgetManager, id: Int) {
             val note = NoteStore.linkedNote(context, id)
@@ -36,9 +42,12 @@ class MemoWidget : AppWidgetProvider() {
             val open = Intent(context, MainActivity::class.java)
                 .putExtra("widget_id", id)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            // La plantilla de los ítems tiene que ser mutable para que el sistema le agregue el fill-in.
+            // Cada ítem agrega "action" (abrir o tildar) a esta plantilla; por eso tiene que ser mutable.
+            val itemAction = Intent(context, WidgetActionActivity::class.java)
+                .putExtra("widget_id", id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             views.setPendingIntentTemplate(R.id.note_list,
-                PendingIntent.getActivity(context, id * 2, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE))
+                PendingIntent.getActivity(context, id * 2, itemAction, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE))
             views.setOnClickPendingIntent(R.id.note_empty,
                 PendingIntent.getActivity(context, id * 2 + 1, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             manager.updateAppWidget(id, views)

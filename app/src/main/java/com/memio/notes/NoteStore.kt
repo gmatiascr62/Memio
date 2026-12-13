@@ -24,6 +24,9 @@ object NoteStore {
     sealed class Block {
         data class Text(val text: String) : Block()
         data class Image(val file: String) : Block()
+        /** Tarea con casilla. [remindAt] es la hora del recordatorio en milisegundos (0 = sin recordatorio). */
+        data class Task(val id: String, val text: String, val done: Boolean = false,
+                        val remindAt: Long = 0, val repeat: String = Reminders.NONE) : Block()
     }
 
     private const val MAX_IMAGE_SIDE = 1600
@@ -56,6 +59,8 @@ object NoteStore {
         val block = array.optJSONObject(i) ?: return@mapNotNull null
         when (block.optString("type")) {
             "image" -> block.optString("file").takeIf { it.isNotEmpty() }?.let { Block.Image(it) }
+            "task" -> Block.Task(block.optString("id").ifEmpty { UUID.randomUUID().toString() }, block.optString("text"),
+                block.optBoolean("done"), block.optLong("remindAt"), block.optString("repeat", Reminders.NONE))
             else -> Block.Text(block.optString("text"))
         }
     }
@@ -65,12 +70,49 @@ object NoteStore {
             put(when (block) {
                 is Block.Text -> JSONObject().put("type", "text").put("text", block.text)
                 is Block.Image -> JSONObject().put("type", "image").put("file", block.file)
+                is Block.Task -> JSONObject().put("type", "task").put("id", block.id).put("text", block.text)
+                    .put("done", block.done).put("remindAt", block.remindAt).put("repeat", block.repeat)
             })
         }
     }
 
-    fun plainText(blocks: List<Block>): String =
-        blocks.filterIsInstance<Block.Text>().joinToString("\n") { it.text }
+    fun plainText(blocks: List<Block>): String = blocks.mapNotNull {
+        when (it) {
+            is Block.Text -> it.text
+            is Block.Task -> (if (it.done) "☑ " else "☐ ") + it.text
+            is Block.Image -> null
+        }
+    }.joinToString("\n")
+
+    /** Guarda todas las notas y deja al día imágenes, recordatorios y widgets. */
+    fun saveAll(context: Context, notes: JSONArray) {
+        prefs(context).edit().putString("all_notes", notes.toString()).commit()
+        cleanupImages(context)
+        Reminders.sync(context)
+        MemoWidget.updateAll(context)
+    }
+
+    /**
+     * Cambia una tarea de una nota y guarda. Devuelve la tarea nueva, o null si ya no existe.
+     */
+    fun updateTask(context: Context, noteId: String, taskId: String, change: (Block.Task) -> Block.Task): Block.Task? {
+        val notes = all(context)
+        val note = notes.optJSONObject(indexOf(notes, noteId)) ?: return null
+        var result: Block.Task? = null
+        val updated = blocks(note).map { block ->
+            if (block is Block.Task && block.id == taskId) change(block).also { result = it } else block
+        }
+        if (result == null) return null
+        note.put("blocks", blocksToJson(updated)).put("text", plainText(updated))
+        saveAll(context, notes)
+        return result
+    }
+
+    fun findTask(context: Context, noteId: String, taskId: String): Block.Task? {
+        val notes = all(context)
+        val note = notes.optJSONObject(indexOf(notes, noteId)) ?: return null
+        return blocks(note).firstOrNull { it is Block.Task && it.id == taskId } as Block.Task?
+    }
 
     /** Título corto para listas: el texto, o «Imagen» si la nota solo tiene fotos. */
     fun title(note: JSONObject, length: Int = 55): String {

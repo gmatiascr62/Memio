@@ -67,6 +67,8 @@ class MainActivity : Activity() {
     private val inkTint = Color.argb(28, 66, 48, 32)
     private val doneInk = Color.argb(130, 66, 48, 32)
     private var restyling = false
+    /** Se llama cuando el cursor del editor cambia de lugar (para marcar el botón ✓). */
+    private var onCursorMoved: (() -> Unit)? = null
     private val prefs by lazy { NoteStore.prefs(this) }
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
 
@@ -310,6 +312,7 @@ class MainActivity : Activity() {
 
     private fun showHome() {
         editor = null
+        onCursorMoved = null
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(cream)
@@ -642,7 +645,13 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(dp(112), dp(44)))
         root.addView(bar)
 
-        val input = EditText(this).apply {
+        onCursorMoved = null
+        val input = object : EditText(this@MainActivity) {
+            override fun onSelectionChanged(selStart: Int, selEnd: Int) {
+                super.onSelectionChanged(selStart, selEnd)
+                onCursorMoved?.invoke()
+            }
+        }.apply {
             hint = "Escribí tu recordatorio..."
             textSize = 19f
             setTextColor(ink)
@@ -698,14 +707,30 @@ class MainActivity : Activity() {
                 } finally {
                     busy = false
                     newline = -1
+                    onCursorMoved?.invoke()
                 }
             }
         })
 
         val palette = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, 0) }
-        palette.addView(pillButton("✓", ink, fill = inkTint, size = 20f, radius = 22) { toggleTaskLines(input) }.apply {
-            contentDescription = "Convertir en tarea"
-        }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(4) })
+        val taskButton = pillButton("✓", ink, fill = inkTint, size = 20f, radius = 22) {
+            toggleTaskLines(input)
+            onCursorMoved?.invoke()
+        }.apply { contentDescription = "Convertir en tarea" }
+        // Si el cursor está en una tarea, el ✓ lleva el mismo borde grueso que el color elegido.
+        fun paintTaskButton() {
+            val text = input.text
+            val active = taskSpanAt(text, lineStartOf(text, input.selectionStart.coerceAtLeast(0))) != null
+            val shape = GradientDrawable().apply {
+                setColor(inkTint)
+                cornerRadius = dp(22).toFloat()
+                if (active) setStroke(dp(3), ink)
+            }
+            taskButton.background = RippleDrawable(ColorStateList.valueOf(Color.argb(50, 66, 48, 32)), shape, null)
+        }
+        onCursorMoved = { paintTaskButton() }
+        paintTaskButton()
+        palette.addView(taskButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(4) })
         val swatches = MemoWidget.colors.indices.map { i -> View(this).apply { contentDescription = "Color ${i + 1}" } }
         // El color elegido se marca con un borde oscuro.
         fun paintSwatches() = swatches.forEachIndexed { i, view ->

@@ -299,16 +299,18 @@ class MainActivity : Activity() {
                 is NoteStore.Block.Task -> content.addView(taskRow(block, noteId),
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 is NoteStore.Block.Image -> {
-                    val bitmap = NoteStore.loadBitmap(this, block.file, width) ?: return@forEach
+                    val maxWidth = (width * IMAGE_FRACTION).toInt()
+                    val bitmap = NoteStore.loadBitmap(this, block.file, maxWidth) ?: return@forEach
+                    val (w, h) = imageSize(bitmap, maxWidth)
                     content.addView(ImageView(this).apply {
                         // Esquinas redondeadas dibujadas en la imagen: también salen así al compartir.
                         setImageDrawable(RoundedBitmapDrawableFactory.create(resources, bitmap).apply {
-                            cornerRadius = dp(12) * bitmap.width.toFloat() / width
+                            cornerRadius = dp(8) * bitmap.width.toFloat() / w
                         })
-                        adjustViewBounds = true
                         scaleType = ImageView.ScaleType.FIT_CENTER
                         contentDescription = "Imagen de la nota"
-                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    }, LinearLayout.LayoutParams(w, h).apply {
+                        gravity = Gravity.CENTER_HORIZONTAL
                         setMargins(0, dp(6), 0, dp(6))
                     })
                 }
@@ -427,13 +429,20 @@ class MainActivity : Activity() {
 
     private fun editorImageWidth() = resources.displayMetrics.widthPixels - dp(16 * 2 + 16 * 2 + 4)
 
+    /** Tamaño en pantalla de una foto: [maxWidth] de ancho, sin pasar de 1,5 veces ese ancho de alto. */
+    private fun imageSize(bitmap: Bitmap, maxWidth: Int): Pair<Int, Int> {
+        val scale = minOf(maxWidth.toFloat() / bitmap.width, maxWidth * 1.5f / bitmap.height)
+        return (bitmap.width * scale).toInt().coerceAtLeast(1) to (bitmap.height * scale).toInt().coerceAtLeast(1)
+    }
+
     private fun imageSpan(file: String): NoteImageSpan {
-        val width = editorImageWidth()
+        val width = (editorImageWidth() * IMAGE_FRACTION).toInt()
         val bitmap = NoteStore.loadBitmap(this, file, width)
         val drawable: Drawable = if (bitmap != null) {
-            BitmapDrawable(resources, bitmap).apply { setBounds(0, 0, width, width * bitmap.height / bitmap.width) }
+            val (w, h) = imageSize(bitmap, width)
+            BitmapDrawable(resources, bitmap).apply { setBounds(0, 0, w, h) }
         } else {
-            ColorDrawable(inkTint).apply { setBounds(0, 0, width, dp(80)) }
+            ColorDrawable(inkTint).apply { setBounds(0, 0, width, width) }
         }
         return NoteImageSpan(drawable, file)
     }
@@ -1140,6 +1149,8 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        /** Parte del ancho de la nota que ocupa cada foto. */
+        private const val IMAGE_FRACTION = 0.4f
         private const val REQ_GALLERY = 1
         private const val REQ_CAMERA = 2
         private const val REQ_NOTIFICATIONS = 3

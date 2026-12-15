@@ -1,1 +1,20 @@
-<ImageView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/item_image" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingVertical="4dp" android:adjustViewBounds="true" android:scaleType="fitCenter" android:contentDescription="Imagen de la nota"/>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La foto ocupa el 40 % del ancho del widget, centrada (los costados son espacio vacío). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/item_image_row"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:weightSum="1"
+    android:gravity="center"
+    android:paddingVertical="4dp">
+
+    <ImageView
+        android:id="@+id/item_image"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="0.4"
+        android:adjustViewBounds="true"
+        android:scaleType="fitCenter"
+        android:contentDescription="Imagen de la nota" />
+</LinearLayout>

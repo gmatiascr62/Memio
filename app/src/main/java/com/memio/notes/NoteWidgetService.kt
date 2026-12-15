@@ -41,7 +41,7 @@ private class NoteFactory(private val context: Context, private val widgetId: In
     override fun getViewAt(position: Int): RemoteViews = when (val block = blocks.getOrNull(position)) {
         is NoteStore.Block.Image -> RemoteViews(context.packageName, R.layout.widget_item_image).apply {
             widgetBitmap(block.file)?.let { setImageViewBitmap(R.id.item_image, it) }
-            setOnClickFillInIntent(R.id.item_image, openNote())
+            setOnClickFillInIntent(R.id.item_image_row, openNote())
         }
         is NoteStore.Block.Task -> RemoteViews(context.packageName, R.layout.widget_item_task).apply {
             setImageViewResource(R.id.task_check, if (block.done) R.drawable.task_checked else R.drawable.task_unchecked)
@@ -81,7 +81,7 @@ private class NoteFactory(private val context: Context, private val widgetId: In
     override fun hasStableIds() = false
 
     companion object {
-        const val MAX_WIDTH = 360
-        const val MAX_HEIGHT = 540
+        const val MAX_WIDTH = 240
+        const val MAX_HEIGHT = 360
     }
 }

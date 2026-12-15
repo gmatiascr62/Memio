@@ -32,6 +32,8 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import android.os.Bundle
 import android.provider.MediaStore
 import android.text.Editable
@@ -75,6 +77,9 @@ class MainActivity : Activity() {
 
     /** Editor abierto; null mientras se ve la lista de notas. */
     private var editor: Editor? = null
+        set(value) { field = value; updateBackCallback() }
+    /** Desde Android 13 el botón «atrás» del editor se atiende con este callback (en Android 16 es la única forma). */
+    private var backCallback: Any? = null
     /** Archivo donde la cámara está guardando la foto. */
     private var pendingCamera: File? = null
 
@@ -186,6 +191,19 @@ class MainActivity : Activity() {
     }
 
     @Deprecated("Deprecated in Java")
+    private fun updateBackCallback() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val current = backCallback as OnBackInvokedCallback?
+        if (editor != null && current == null) {
+            val callback = OnBackInvokedCallback { saveEditor() }
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
+            backCallback = callback
+        } else if (editor == null && current != null) {
+            onBackInvokedDispatcher.unregisterOnBackInvokedCallback(current)
+            backCallback = null
+        }
+    }
+
     override fun onBackPressed() {
         if (editor != null) {
             saveEditor()

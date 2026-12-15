@@ -209,7 +209,6 @@ class MainActivity : Activity() {
         }
     }
 
-    @Deprecated("Deprecated in Java")
     private fun syncEditorBackCallback() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val current = backCallback as OnBackInvokedCallback?
@@ -223,6 +222,7 @@ class MainActivity : Activity() {
         }
     }
 
+    @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (editor != null) {
             saveEditor()

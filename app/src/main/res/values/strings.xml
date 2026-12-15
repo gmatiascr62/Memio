@@ -92,4 +92,9 @@
     <string name="reminder_notification">Nooti reminder</string>
     <string name="done_action">✓ Done</string>
     <string name="snooze_action">Snooze 10 min</string>
+    <string name="remove_ads">✨ Remove ads</string>
+    <string name="remove_ads_price">✨ Remove ads · %1$s</string>
+    <string name="store_unavailable">Google Play isn\'t available right now. Try again in a moment.</string>
+    <string name="privacy_options">Ad privacy options</string>
+    <string name="thanks_ad_free">Thanks! Ads removed 🎉</string>
 </resources>

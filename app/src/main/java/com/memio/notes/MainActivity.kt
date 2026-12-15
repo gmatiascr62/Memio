@@ -61,6 +61,9 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.util.UUID
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.AdSize
+import com.google.android.gms.ads.AdView
 
 class MainActivity : Activity() {
     private val cream = Color.rgb(255, 250, 235)
@@ -91,6 +94,11 @@ class MainActivity : Activity() {
     private var cloudListeners: List<ListenerRegistration> = emptyList()
     private var started = false
     private var homeScroll: ScrollView? = null
+    /** Parte de abajo de la pantalla principal: botón «Quitar publicidad» y banner. */
+    private var adBar: LinearLayout? = null
+    private var adView: AdView? = null
+    private var adFreeShown = false
+    private var purchasesListener: (() -> Unit)? = null
 
     /** Imagen dentro del texto del editor; [file] es el nombre guardado en la nota. */
     private class NoteImageSpan(drawable: Drawable, val file: String) : ImageSpan(drawable, DynamicDrawableSpan.ALIGN_BOTTOM)
@@ -152,6 +160,17 @@ class MainActivity : Activity() {
             @Suppress("DEPRECATION")
             window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         }
+        adFreeShown = Purchases.adFree(this)
+        purchasesListener = {
+            val adFree = Purchases.adFree(this)
+            if (adFree && !adFreeShown) toast(getString(R.string.thanks_ad_free))
+            adFreeShown = adFree
+            if (!adFree) Ads.prepare(this) { fillAdBar() }
+            fillAdBar()
+        }
+        Purchases.onChanged = purchasesListener
+        Purchases.connect(this)
+        if (!Purchases.adFree(this)) Ads.prepare(this) { fillAdBar() }
         widgetId = intent.getIntExtra("widget_id", AppWidgetManager.INVALID_APPWIDGET_ID)
         pendingCamera = savedInstanceState?.getString("pending_camera")?.let { File(it) }
         // Si Android cerró la app mientras estaba abierta la cámara o la galería, se recupera el borrador.
@@ -414,7 +433,69 @@ class MainActivity : Activity() {
         scroll.post { scroll.scrollTo(0, previousScroll) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(label(getString(R.string.pin_hint), 13f))
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(bar)
+        adBar = bar
+        fillAdBar()
         setContentView(root)
+    }
+
+    /** Muestra el botón «Quitar publicidad» y el banner, salvo que ya se haya pagado. */
+    private fun fillAdBar() {
+        val bar = adBar ?: return
+        bar.removeAllViews()
+        if (Purchases.adFree(this)) {
+            adView?.destroy()
+            adView = null
+            return
+        }
+        val price = Purchases.price()
+        val text = if (price != null) getString(R.string.remove_ads_price, price) else getString(R.string.remove_ads)
+        bar.addView(pillButton(text, ink, fill = inkTint, size = 14f) {
+            if (!Purchases.buy(this)) {
+                Purchases.connect(this)
+                toast(getString(R.string.store_unavailable))
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)).apply { topMargin = dp(8) })
+        if (Ads.ready && Ads.privacyOptionsRequired(this)) {
+            bar.addView(label(getString(R.string.privacy_options), 12f).apply {
+                gravity = Gravity.CENTER
+                alpha = 0.7f
+                setPadding(0, dp(6), 0, 0)
+                setOnClickListener { Ads.showPrivacyOptions(this@MainActivity) }
+            })
+        }
+        if (Ads.ready) {
+            val banner = adView ?: AdView(this).apply {
+                adUnitId = getString(R.string.admob_banner_id)
+                // Banner adaptable: ocupa el ancho disponible (la pantalla menos los márgenes).
+                val widthDp = ((resources.displayMetrics.widthPixels - dp(40)) / resources.displayMetrics.density).toInt()
+                setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(this@MainActivity, widthDp))
+                loadAd(AdRequest.Builder().build())
+            }.also { adView = it }
+            (banner.parent as? ViewGroup)?.removeView(banner)
+            bar.addView(banner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(8)
+                gravity = Gravity.CENTER_HORIZONTAL
+            })
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        adView?.resume()
+    }
+
+    override fun onPause() {
+        adView?.pause()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        adView?.destroy()
+        adView = null
+        if (Purchases.onChanged === purchasesListener) Purchases.onChanged = null
+        super.onDestroy()
     }
 
     private fun deleteNote(noteId: String) {
@@ -690,6 +771,7 @@ class MainActivity : Activity() {
     }
 
     private fun showEditor(noteId: String?, fromWidget: Int, blocks: List<NoteStore.Block>, color: Int, initial: String) {
+        adBar = null
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(cream)

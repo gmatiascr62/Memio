@@ -25,7 +25,16 @@ android {
         }
     }
     buildTypes {
+        // Códigos de AdMob. En las versiones de prueba se usan los anuncios de prueba de Google
+        // (tocar anuncios reales propios va contra las reglas de AdMob).
+        debug {
+            manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
+            resValue("string", "admob_banner_id", "ca-app-pub-3940256099942544/9214589741")
+        }
         release {
+            // TODO: reemplazar por los códigos reales de AdMob de Nooti.
+            manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
+            resValue("string", "admob_banner_id", "ca-app-pub-3940256099942544/9214589741")
             isMinifyEnabled = false
             if (keystorePath != null) signingConfig = signingConfigs.getByName("upload")
         }
@@ -37,4 +46,7 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.android.gms:play-services-ads:24.4.0")
+    implementation("com.google.android.ump:user-messaging-platform:3.2.0")
+    implementation("com.android.billingclient:billing:8.0.0")
 }

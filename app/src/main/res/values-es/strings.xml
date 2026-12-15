@@ -90,4 +90,9 @@
     <string name="reminder_notification">Recordatorio de Nooti</string>
     <string name="done_action">✓ Hecho</string>
     <string name="snooze_action">Posponer 10 min</string>
+    <string name="remove_ads">✨ Quitar publicidad</string>
+    <string name="remove_ads_price">✨ Quitar publicidad · %1$s</string>
+    <string name="store_unavailable">Google Play no está disponible ahora. Intenta de nuevo en un momento.</string>
+    <string name="privacy_options">Opciones de privacidad de anuncios</string>
+    <string name="thanks_ad_free">¡Gracias! Se quitó la publicidad 🎉</string>
 </resources>

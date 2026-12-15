@@ -27,4 +27,7 @@ jobs:
           channelId: live
       - name: Comprobar que la página responde
         if: env.HAS_KEY == 'true'
-        run: curl -fsS https://memio-25c7d.web.app/unirse/ | grep -q "Nooti"
+        run: |
+          curl -fsS https://memio-25c7d.web.app/unirse/ | grep -q "Nooti"
+          curl -fsS https://memio-25c7d.web.app/privacidad | grep -q "gmatiascr62@gmail.com"
+          curl -fsS https://memio-25c7d.web.app/app-ads.txt | grep -q "pub-8878320080163734"

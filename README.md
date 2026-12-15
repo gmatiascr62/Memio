@@ -54,6 +54,7 @@ pestaña **Actions** → última ejecución de «Compilar APK Nooti» → artefa
 | `firestore.rules` | Reglas de seguridad de Firestore (se pegan en la consola de Firebase). |
 | `Ads.kt` | Publicidad de AdMob y consentimiento (Europa). Los códigos de AdMob están en `app/build.gradle.kts`. |
 | `Purchases.kt` | Compra «Quitar publicidad» (producto `remove_ads` en Play Console). |
+| `docs/privacidad.html` | Política de privacidad (https://memio-25c7d.web.app/privacidad). |
 | `docs/unirse/` | Página del link de invitación, publicada en Firebase Hosting (https://memio-25c7d.web.app/unirse/) por `.github/workflows/hosting.yml`. |
 | `PinWidgetReceiver.kt` | Vincula la nota con el widget recién fijado. |
 

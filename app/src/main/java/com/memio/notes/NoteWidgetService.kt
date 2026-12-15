@@ -31,7 +31,7 @@ private class NoteFactory(private val context: Context, private val widgetId: In
         val note = NoteStore.linkedNote(context, widgetId)
         noteId = note?.optString("id").orEmpty()
         // Sin nota vinculada la lista queda vacía y se ve el texto «Tocá para elegir una nota».
-        blocks = if (note == null) emptyList() else NoteStore.blocks(note).ifEmpty { listOf(NoteStore.Block.Text("Nota vacía")) }
+        blocks = if (note == null) emptyList() else NoteStore.blocks(note).ifEmpty { listOf(NoteStore.Block.Text(context.getString(R.string.empty_note))) }
     }
 
     override fun getCount() = blocks.size
@@ -52,7 +52,7 @@ private class NoteFactory(private val context: Context, private val widgetId: In
             }
             setTextViewText(R.id.task_text, text)
             if (block.remindAt > 0) {
-                setTextViewText(R.id.task_reminder, Reminders.label(block.remindAt, block.repeat))
+                setTextViewText(R.id.task_reminder, Reminders.label(context, block.remindAt, block.repeat))
                 setViewVisibility(R.id.task_reminder, View.VISIBLE)
             } else {
                 setViewVisibility(R.id.task_reminder, View.GONE)

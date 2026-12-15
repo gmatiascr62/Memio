@@ -121,10 +121,10 @@ object NoteStore {
     }
 
     /** Título corto para listas: el texto, o «Imagen» si la nota solo tiene fotos. */
-    fun title(note: JSONObject, length: Int = 55): String {
+    fun title(context: Context, note: JSONObject, length: Int = 55): String {
         val blocks = blocks(note)
         return plainText(blocks).take(length).ifBlank {
-            if (blocks.any { it is Block.Image }) "📷 Imagen" else "Nota vacía"
+            context.getString(if (blocks.any { it is Block.Image }) R.string.image_note else R.string.empty_note)
         }
     }
 

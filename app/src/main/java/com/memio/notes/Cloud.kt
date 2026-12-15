@@ -22,6 +22,9 @@ import java.util.UUID
  * Los recordatorios no se comparten: cada uno pone los suyos.
  */
 object Cloud {
+    /** Error con un motivo para mostrar (texto en strings.xml). */
+    class CloudException(val reason: Int) : Exception()
+
     const val INVITE_URL = "https://gmatiascr62.github.io/Memio/unirse/#"
 
     private val db: FirebaseFirestore get() = FirebaseFirestore.getInstance()
@@ -37,7 +40,7 @@ object Cloud {
         val auth = FirebaseAuth.getInstance()
         auth.currentUser?.let { onReady(it.uid); return }
         auth.signInAnonymously()
-            .addOnSuccessListener { result -> result.user?.uid?.let(onReady) ?: onError(IllegalStateException("Sin usuario")) }
+            .addOnSuccessListener { result -> result.user?.uid?.let(onReady) ?: onError(CloudException(R.string.no_connection)) }
             .addOnFailureListener(onError)
     }
 
@@ -66,7 +69,7 @@ object Cloud {
             val notes = NoteStore.all(context)
             val note = notes.optJSONObject(NoteStore.indexOf(notes, noteId))
             if (note == null) {
-                onError(IllegalStateException("La nota ya no existe"))
+                onError(CloudException(R.string.note_gone))
                 return@withUser
             }
             note.optString("shared").takeIf { it.isNotEmpty() }?.let { onDone(it); return@withUser }
@@ -94,7 +97,7 @@ object Cloud {
         withUser({ uid ->
             list(listId).get(Source.SERVER).addOnSuccessListener { snapshot ->
                 if (!snapshot.exists()) {
-                    onError(IllegalStateException("La lista ya no existe"))
+                    onError(CloudException(R.string.list_gone))
                     return@addOnSuccessListener
                 }
                 fun download() {

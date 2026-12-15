@@ -229,6 +229,10 @@ class MainActivity : Activity() {
 
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
+    /** Motivo corto de un error de la nube, en el idioma del celular. */
+    private fun cloudError(error: Exception) =
+        getString((error as? Cloud.CloudException)?.reason ?: R.string.no_connection)
+
     /** Botón redondeado y plano; por defecto, blanco translúcido para que tome el color de la nota. */
     private fun pillButton(text: CharSequence, textColor: Int, fill: Int = Color.argb(115, 255, 255, 255),
                            size: Float = 15f, radius: Int = 14, onClick: () -> Unit): TextView =
@@ -270,13 +274,13 @@ class MainActivity : Activity() {
         val check = ImageView(this).apply {
             setImageResource(if (task.done) R.drawable.task_checked else R.drawable.task_unchecked)
             setPadding(dp(4), dp(4), dp(4), dp(4))
-            contentDescription = "Tildar tarea"
+            contentDescription = getString(R.string.tick_task)
         }
         row.addView(check, LinearLayout.LayoutParams(dp(34), dp(34)))
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val title = label(task.text, 18f).also { styleTaskText(it, task.done) }
         texts.addView(title)
-        if (task.remindAt > 0) texts.addView(label(Reminders.label(task.remindAt, task.repeat), 12f).apply { alpha = 0.7f })
+        if (task.remindAt > 0) texts.addView(label(Reminders.label(this, task.remindAt, task.repeat), 12f).apply { alpha = 0.7f })
         row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
         if (noteId != null) check.setOnClickListener {
             val updated = NoteStore.updateTask(this, noteId, task.id) { it.copy(done = !it.done) } ?: return@setOnClickListener
@@ -289,7 +293,7 @@ class MainActivity : Activity() {
     /** Texto, tareas e imágenes de una nota, en orden; el texto va centrado como en el widget. */
     private fun noteContent(blocks: List<NoteStore.Block>, width: Int, noteId: String? = null): LinearLayout {
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        if (blocks.isEmpty()) content.addView(label("Nota vacía", 19f).apply { gravity = Gravity.CENTER })
+        if (blocks.isEmpty()) content.addView(label(getString(R.string.empty_note), 19f).apply { gravity = Gravity.CENTER })
         blocks.forEach { block ->
             when (block) {
                 is NoteStore.Block.Text -> content.addView(label(block.text, 19f).apply {
@@ -308,7 +312,7 @@ class MainActivity : Activity() {
                             cornerRadius = dp(8) * bitmap.width.toFloat() / w
                         })
                         scaleType = ImageView.ScaleType.FIT_CENTER
-                        contentDescription = "Imagen de la nota"
+                        contentDescription = getString(R.string.note_image)
                     }, LinearLayout.LayoutParams(w, h).apply {
                         gravity = Gravity.CENTER_HORIZONTAL
                         setMargins(0, dp(6), 0, dp(6))
@@ -329,11 +333,11 @@ class MainActivity : Activity() {
             setBackgroundColor(cream)
         }
         applySystemBarPadding(root, dp(20), dp(24), dp(20), dp(16))
-        root.addView(label("Nooti ✨", 30f, true))
-        root.addView(label("Tus ideas, siempre a la vista", 15f).apply {
+        root.addView(label(getString(R.string.home_title), 30f, true))
+        root.addView(label(getString(R.string.home_subtitle), 15f).apply {
             setPadding(0, dp(6), 0, dp(18))
         })
-        root.addView(pillButton("＋  Nueva nota", Color.WHITE, fill = cocoa, size = 17f, radius = 16) { editNote(null) },
+        root.addView(pillButton(getString(R.string.new_note_button), Color.WHITE, fill = cocoa, size = 17f, radius = 16) { editNote(null) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54)))
         val previousScroll = homeScroll?.scrollY ?: 0
         val scroll = ScrollView(this)
@@ -341,7 +345,7 @@ class MainActivity : Activity() {
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val all = notes()
         if (all.length() == 0) {
-            list.addView(label("Todavía no tenés notas. Tocá «Nueva nota» para empezar.", 17f).apply {
+            list.addView(label(getString(R.string.no_notes), 17f).apply {
                 setPadding(0, dp(36), 0, 0)
             })
         }
@@ -356,7 +360,7 @@ class MainActivity : Activity() {
                 background = noteBackground(color)
             }
             if (note.optString("shared").isNotEmpty()) {
-                card.addView(label(if (note.optBoolean("owner")) "👥 Compartida" else "👥 Compartida conmigo", 12f, true).apply {
+                card.addView(label(getString(if (note.optBoolean("owner")) R.string.shared_by_me else R.string.shared_with_me), 12f, true).apply {
                     alpha = 0.7f
                     setPadding(0, 0, 0, dp(6))
                 })
@@ -367,18 +371,18 @@ class MainActivity : Activity() {
                 setOnClickListener { editNote(noteId) }
             })
             val actions = LinearLayout(this).apply { setPadding(0, dp(10), 0, 0) }
-            actions.addView(actionButton("✎", "Editar", ink) { editNote(noteId) }, actionParams(true))
-            actions.addView(actionButton("📌", "Fijar", ink) { pinNote(noteId) }, actionParams(false))
-            actions.addView(actionButton("📤", "Compartir", ink) { shareMenu(noteId) }, actionParams(false))
+            actions.addView(actionButton("✎", getString(R.string.edit), ink) { editNote(noteId) }, actionParams(true))
+            actions.addView(actionButton("📌", getString(R.string.pin), ink) { pinNote(noteId) }, actionParams(false))
+            actions.addView(actionButton("📤", getString(R.string.share), ink) { shareMenu(noteId) }, actionParams(false))
             val deleteMessage = when {
-                note.optString("shared").isEmpty() -> "¿Borrar esta nota?"
-                note.optBoolean("owner") -> "Esta lista está compartida: se va a borrar también para las personas con las que la compartiste."
-                else -> "Vas a salir de esta lista compartida y se va a borrar de tu Nooti. Los demás la siguen teniendo."
+                note.optString("shared").isEmpty() -> getString(R.string.delete_note_question)
+                note.optBoolean("owner") -> getString(R.string.delete_shared_owner)
+                else -> getString(R.string.delete_shared_member)
             }
-            actions.addView(actionButton("🗑", "Borrar", danger) {
+            actions.addView(actionButton("🗑", getString(R.string.delete), danger) {
                 AlertDialog.Builder(this@MainActivity).setMessage(deleteMessage)
-                    .setNegativeButton("Cancelar", null)
-                    .setPositiveButton("Borrar") { _, _ ->
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.delete) { _, _ ->
                         deleteNote(noteId)
                         showHome()
                     }.show()
@@ -391,7 +395,7 @@ class MainActivity : Activity() {
         scroll.addView(list)
         scroll.post { scroll.scrollTo(0, previousScroll) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(label("Tocá «📌 Fijar» en cualquier nota para colocarla como widget.", 13f))
+        root.addView(label(getString(R.string.pin_hint), 13f))
         setContentView(root)
     }
 
@@ -608,21 +612,21 @@ class MainActivity : Activity() {
         val text = input.text
         val start = lineStartOf(text, input.selectionStart.coerceAtLeast(0))
         if (text.getSpans(start, lineEndOf(text, start), NoteImageSpan::class.java).isNotEmpty()) {
-            toast("Poné el cursor en la línea de una tarea")
+            toast(getString(R.string.cursor_on_task))
             return
         }
         if (taskSpanAt(text, start) == null) text.insert(start, newTaskMarker())
         val task = taskSpanAt(text, start) ?: return
         if (task.remindAt > 0) {
-            AlertDialog.Builder(this).setTitle("Recordatorio")
-                .setMessage(Reminders.label(task.remindAt, task.repeat))
-                .setPositiveButton("Cambiar") { _, _ -> pickReminder(text, task) }
-                .setNeutralButton("Quitar") { _, _ ->
+            AlertDialog.Builder(this).setTitle(R.string.reminder)
+                .setMessage(Reminders.label(this, task.remindAt, task.repeat))
+                .setPositiveButton(R.string.change) { _, _ -> pickReminder(text, task) }
+                .setNeutralButton(R.string.remove) { _, _ ->
                     task.remindAt = 0
                     task.repeat = Reminders.NONE
                     refreshSpan(text, task)
                 }
-                .setNegativeButton("Cancelar", null).show()
+                .setNegativeButton(R.string.cancel, null).show()
         } else {
             pickReminder(text, task)
         }
@@ -642,17 +646,17 @@ class MainActivity : Activity() {
                 calendar.set(Calendar.SECOND, 0)
                 calendar.set(Calendar.MILLISECOND, 0)
                 if (calendar.timeInMillis <= System.currentTimeMillis()) {
-                    toast("Elegí una hora que todavía no haya pasado")
+                    toast(getString(R.string.time_in_past))
                     return@picked
                 }
                 val repeats = arrayOf(Reminders.NONE, Reminders.DAILY, Reminders.WEEKLY, Reminders.MONTHLY)
-                AlertDialog.Builder(this).setTitle("¿Se repite?")
-                    .setItems(arrayOf("No se repite", "Todos los días", "Todas las semanas", "Todos los meses")) { _, which ->
+                AlertDialog.Builder(this).setTitle(R.string.repeat_question)
+                    .setItems(arrayOf(getString(R.string.repeat_none), getString(R.string.repeat_daily), getString(R.string.repeat_weekly), getString(R.string.repeat_monthly))) { _, which ->
                         task.remindAt = calendar.timeInMillis
                         task.repeat = repeats[which]
                         refreshSpan(text, task)
                         askNotificationPermission()
-                        toast(Reminders.label(task.remindAt, task.repeat) + " · se activa al guardar")
+                        toast(getString(R.string.reminder_set_on_save, Reminders.label(this, task.remindAt, task.repeat)))
                     }.show()
             }, calendar.get(Calendar.HOUR_OF_DAY), calendar.get(Calendar.MINUTE), android.text.format.DateFormat.is24HourFormat(this)).show()
         }, calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH)).apply {
@@ -676,10 +680,10 @@ class MainActivity : Activity() {
 
         val bar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         bar.addView(pillButton("✕", ink, fill = inkTint, size = 18f) { closeEditor() }, LinearLayout.LayoutParams(dp(48), dp(44)))
-        bar.addView(label(if (noteId == null) "Nueva nota" else "Editar nota", 21f, true).apply {
+        bar.addView(label(getString(if (noteId == null) R.string.new_note else R.string.edit_note), 21f, true).apply {
             setPadding(dp(14), 0, dp(8), 0)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        bar.addView(pillButton("Guardar", Color.WHITE, fill = cocoa, size = 16f) { saveEditor() },
+        bar.addView(pillButton(getString(R.string.save), Color.WHITE, fill = cocoa, size = 16f) { saveEditor() },
             LinearLayout.LayoutParams(dp(112), dp(44)))
         root.addView(bar)
 
@@ -690,7 +694,7 @@ class MainActivity : Activity() {
                 onCursorMoved?.invoke()
             }
         }.apply {
-            hint = "Escribí tu recordatorio..."
+            hint = getString(R.string.editor_hint)
             textSize = 19f
             setTextColor(ink)
             setHintTextColor(Color.argb(120, 66, 48, 32))
@@ -756,7 +760,7 @@ class MainActivity : Activity() {
         val taskButton = pillButton("✓", ink, fill = inkTint, size = 20f, radius = 22) {
             toggleTaskLines(input)
             onCursorMoved?.invoke()
-        }.apply { contentDescription = "Convertir en tarea" }
+        }.apply { contentDescription = getString(R.string.make_task) }
         // Si el cursor está en una tarea, el ✓ lleva el mismo borde grueso que el color elegido.
         fun paintTaskButton() {
             val text = input.text
@@ -771,7 +775,7 @@ class MainActivity : Activity() {
         onCursorMoved = { paintTaskButton() }
         paintTaskButton()
         palette.addView(taskButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(4) })
-        val swatches = MemoWidget.colors.indices.map { i -> View(this).apply { contentDescription = "Color ${i + 1}" } }
+        val swatches = MemoWidget.colors.indices.map { i -> View(this).apply { contentDescription = getString(R.string.color_n, i + 1) } }
         // El color elegido se marca con un borde oscuro.
         fun paintSwatches() = swatches.forEachIndexed { i, view ->
             view.background = GradientDrawable().apply {
@@ -790,15 +794,15 @@ class MainActivity : Activity() {
         }
         paintSwatches()
         palette.addView(pillButton("🔔", ink, fill = inkTint, size = 18f, radius = 22) { reminderForCurrentLine(input) }.apply {
-            contentDescription = "Recordatorio"
+            contentDescription = getString(R.string.reminder)
         }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(4) })
         root.addView(palette)
 
         val tools = LinearLayout(this).apply { setPadding(0, dp(12), 0, 0) }
-        tools.addView(pillButton("🖼  Agregar imagen", ink, fill = inkTint) { chooseImageSource() },
+        tools.addView(pillButton(getString(R.string.add_image_button), ink, fill = inkTint) { chooseImageSource() },
             LinearLayout.LayoutParams(0, dp(48), 1f))
         if (fromWidget != AppWidgetManager.INVALID_APPWIDGET_ID && noteId != null) {
-            tools.addView(pillButton("🔁  Cambiar nota", ink, fill = inkTint) {
+            tools.addView(pillButton(getString(R.string.change_note_button), ink, fill = inkTint) {
                 saveEditor()
                 chooseNote(fromWidget)
             }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) })
@@ -833,9 +837,9 @@ class MainActivity : Activity() {
     }
 
     private fun confirmRemoveImage(input: EditText, span: NoteImageSpan) {
-        AlertDialog.Builder(this).setMessage("¿Quitar esta imagen de la nota?")
-            .setNegativeButton("Cancelar", null)
-            .setPositiveButton("Quitar") { _, _ ->
+        AlertDialog.Builder(this).setMessage(R.string.remove_image_question)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.remove) { _, _ ->
                 val text = input.text
                 val start = text.getSpanStart(span)
                 var end = text.getSpanEnd(span)
@@ -871,9 +875,9 @@ class MainActivity : Activity() {
             showHome()
             return
         }
-        AlertDialog.Builder(this).setMessage("¿Descartar los cambios?")
-            .setNegativeButton("Seguir editando", null)
-            .setPositiveButton("Descartar") { _, _ -> showHome() }.show()
+        AlertDialog.Builder(this).setMessage(R.string.discard_question)
+            .setNegativeButton(R.string.keep_editing, null)
+            .setPositiveButton(R.string.discard) { _, _ -> showHome() }.show()
     }
 
     private fun saveEditor() {
@@ -904,10 +908,10 @@ class MainActivity : Activity() {
     }
 
     private fun chooseImageSource() {
-        AlertDialog.Builder(this).setTitle("Agregar imagen")
-            .setItems(arrayOf("🖼  Elegir de la galería", "📷  Sacar una foto")) { _, which ->
+        AlertDialog.Builder(this).setTitle(R.string.add_image)
+            .setItems(arrayOf(getString(R.string.from_gallery), getString(R.string.take_photo))) { _, which ->
                 if (which == 0) openGallery() else openCamera()
-            }.setNegativeButton("Cancelar", null).show()
+            }.setNegativeButton(R.string.cancel, null).show()
     }
 
     private fun openGallery() {
@@ -920,7 +924,7 @@ class MainActivity : Activity() {
         try {
             startActivityForResult(picker ?: fallback, REQ_GALLERY)
         } catch (_: ActivityNotFoundException) {
-            try { startActivityForResult(fallback, REQ_GALLERY) } catch (_: ActivityNotFoundException) { toast("No hay una galería disponible") }
+            try { startActivityForResult(fallback, REQ_GALLERY) } catch (_: ActivityNotFoundException) { toast(getString(R.string.no_gallery)) }
         }
     }
 
@@ -936,7 +940,7 @@ class MainActivity : Activity() {
             startActivityForResult(intent, REQ_CAMERA)
         } catch (_: ActivityNotFoundException) {
             pendingCamera = null
-            toast("No hay una cámara disponible")
+            toast(getString(R.string.no_camera))
         }
     }
 
@@ -964,7 +968,7 @@ class MainActivity : Activity() {
             val files = sources.mapNotNull { NoteStore.importImage(this, it) }
             cameraFile?.delete()
             runOnUiThread {
-                if (files.isEmpty()) toast("No se pudo agregar la imagen") else insertImages(files)
+                if (files.isEmpty()) toast(getString(R.string.image_failed)) else insertImages(files)
             }
         }.start()
     }
@@ -973,45 +977,45 @@ class MainActivity : Activity() {
         val note = notes().let { it.optJSONObject(NoteStore.indexOf(it, noteId)) } ?: return
         val listId = note.optString("shared")
         if (listId.isEmpty()) {
-            AlertDialog.Builder(this).setTitle("Compartir")
-                .setItems(arrayOf("👥  Compartir lista (editar juntos)", "🖼  Enviar como imagen")) { _, which ->
+            AlertDialog.Builder(this).setTitle(R.string.share)
+                .setItems(arrayOf(getString(R.string.share_list_option), getString(R.string.send_as_image))) { _, which ->
                     if (which == 0) shareList(noteId) else shareNote(noteId)
-                }.setNegativeButton("Cancelar", null).show()
+                }.setNegativeButton(R.string.cancel, null).show()
             return
         }
         val owner = note.optBoolean("owner")
-        AlertDialog.Builder(this).setTitle("Lista compartida")
-            .setItems(arrayOf("🔗  Enviar el link de nuevo", "🖼  Enviar como imagen",
-                if (owner) "🚫  Dejar de compartir" else "🚪  Salir de la lista")) { _, which ->
+        AlertDialog.Builder(this).setTitle(R.string.shared_list)
+            .setItems(arrayOf(getString(R.string.resend_link), getString(R.string.send_as_image),
+                getString(if (owner) R.string.stop_sharing_option else R.string.leave_list_option))) { _, which ->
                 when (which) {
                     0 -> sendInvite(listId)
                     1 -> shareNote(noteId)
                     else -> AlertDialog.Builder(this)
-                        .setMessage(if (owner) "La lista se va a borrar para los demás. Vos te quedás con la nota."
-                                    else "Dejás de ver los cambios de los demás. Te quedás con una copia de la nota.")
-                        .setNegativeButton("Cancelar", null)
-                        .setPositiveButton(if (owner) "Dejar de compartir" else "Salir") { _, _ ->
+                        .setMessage(if (owner) R.string.stop_sharing_message
+                                    else R.string.leave_list_message)
+                        .setNegativeButton(R.string.cancel, null)
+                        .setPositiveButton(if (owner) R.string.stop_sharing else R.string.leave) { _, _ ->
                             if (owner) Cloud.stopSharing(this, listId) else Cloud.leave(this, listId)
                             restartCloud()
                             showHome()
                         }.show()
                 }
-            }.setNegativeButton("Cancelar", null).show()
+            }.setNegativeButton(R.string.cancel, null).show()
     }
 
     private fun shareList(noteId: String) {
-        toast("Preparando la lista…")
+        toast(getString(R.string.preparing_list))
         Cloud.share(this, noteId, { listId ->
             restartCloud()
             showHome()
             sendInvite(listId)
-        }, { error -> runOnUiThread { toast("No se pudo compartir: ${error.message ?: "sin conexión"}") } })
+        }, { error -> runOnUiThread { toast(getString(R.string.share_failed, cloudError(error))) } })
     }
 
     private fun sendInvite(listId: String) {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-            .putExtra(Intent.EXTRA_TEXT, "Te comparto mi lista de Nooti 📝 Tocá el link para sumarte: ${Cloud.inviteLink(listId)}")
-        startActivity(Intent.createChooser(send, "Enviar link de la lista"))
+            .putExtra(Intent.EXTRA_TEXT, getString(R.string.invite_text, Cloud.inviteLink(listId)))
+        startActivity(Intent.createChooser(send, getString(R.string.send_list_link)))
     }
 
     /** Link memio://unirse/<id>: se suma a la lista compartida. */
@@ -1020,15 +1024,15 @@ class MainActivity : Activity() {
         if (uri.scheme != "memio" || uri.host != "unirse") return false
         val listId = uri.lastPathSegment.orEmpty()
         if (!Cloud.isValidListId(listId)) {
-            toast("El link de la lista no es válido")
+            toast(getString(R.string.invalid_link))
             return true
         }
-        toast("Sumándote a la lista…")
+        toast(getString(R.string.joining_list))
         Cloud.join(this, listId, {
             restartCloud()
             if (editor == null) showHome()
-            toast("¡Listo! La lista compartida ya está en tu Nooti")
-        }, { error -> toast("No se pudo abrir la lista: ${error.message ?: "sin conexión"}") })
+            toast(getString(R.string.joined_list))
+        }, { error -> toast(getString(R.string.join_failed, cloudError(error))) })
         return true
     }
 
@@ -1084,7 +1088,7 @@ class MainActivity : Activity() {
         }
         card.addView(noteContent(NoteStore.blocks(note), cardContentWidth()))
         page.addView(card)
-        page.addView(label("Nooti ✨", 13f, true).apply {
+        page.addView(label(getString(R.string.home_title), 13f, true).apply {
             gravity = Gravity.END
             setPadding(0, dp(10), dp(4), 0)
         })
@@ -1101,7 +1105,7 @@ class MainActivity : Activity() {
                 bitmap.recycle()
             }
         } catch (_: Throwable) {
-            toast("No se pudo crear la imagen")
+            toast(getString(R.string.share_image_failed))
             return
         }
         val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
@@ -1109,14 +1113,14 @@ class MainActivity : Activity() {
             .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         send.clipData = ClipData.newRawUri("", uri)
-        startActivity(Intent.createChooser(send, "Compartir nota"))
+        startActivity(Intent.createChooser(send, getString(R.string.share_note)))
     }
 
     private fun pinNote(noteId: String) {
         val manager = AppWidgetManager.getInstance(this)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !manager.isRequestPinAppWidgetSupported) {
-            AlertDialog.Builder(this).setMessage("Tu pantalla de inicio no permite agregar widgets desde la app. Mantené presionado un espacio vacío → Widgets → Nooti.")
-                .setPositiveButton("Entendido", null).show()
+            AlertDialog.Builder(this).setMessage(R.string.pin_unsupported)
+                .setPositiveButton(R.string.got_it, null).show()
             return
         }
         val callbackIntent = Intent(this, PinWidgetReceiver::class.java)
@@ -1129,26 +1133,26 @@ class MainActivity : Activity() {
         prefs.edit().putString("pending_pin", noteId).putLong("pending_pin_at", System.currentTimeMillis()).apply()
         val provider = ComponentName(this, MemoWidget::class.java)
         val accepted = manager.requestPinAppWidget(provider, null, callback)
-        if (!accepted) Toast.makeText(this, "No se pudo solicitar el widget", Toast.LENGTH_LONG).show()
+        if (!accepted) Toast.makeText(this, R.string.pin_failed, Toast.LENGTH_LONG).show()
     }
 
     private fun chooseNote(id: Int) {
         val all = notes()
         if (all.length() == 0) {
-            AlertDialog.Builder(this).setTitle("Primero creá una nota")
-                .setMessage("Creá una nota desde Nooti y después tocá el widget para elegirla.")
-                .setPositiveButton("Crear nota") { _, _ -> editNote(null) }
-                .setNegativeButton("Después", null).show()
+            AlertDialog.Builder(this).setTitle(R.string.create_note_first)
+                .setMessage(R.string.create_note_first_message)
+                .setPositiveButton(R.string.create_note) { _, _ -> editNote(null) }
+                .setNegativeButton(R.string.later, null).show()
             return
         }
-        val names = Array(all.length()) { i -> all.optJSONObject(i)?.let { NoteStore.title(it) } ?: "Nota" }
-        AlertDialog.Builder(this).setTitle("Elegí la nota del widget")
+        val names = Array(all.length()) { i -> all.optJSONObject(i)?.let { NoteStore.title(this, it) } ?: getString(R.string.note) }
+        AlertDialog.Builder(this).setTitle(R.string.choose_widget_note)
             .setItems(names) { _, index ->
                 val noteId = all.optJSONObject(index)?.optString("id") ?: return@setItems
                 prefs.edit().putString("linked_$id", noteId).apply()
                 MemoWidget.update(this, AppWidgetManager.getInstance(this), id)
-                Toast.makeText(this, "Nota fijada en el inicio", Toast.LENGTH_SHORT).show()
-            }.setNegativeButton("Cancelar", null).show()
+                Toast.makeText(this, R.string.note_pinned, Toast.LENGTH_SHORT).show()
+            }.setNegativeButton(R.string.cancel, null).show()
     }
 
     companion object {

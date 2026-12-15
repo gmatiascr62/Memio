@@ -32,17 +32,18 @@ object Reminders {
     const val ACTION_DONE = "com.memio.notes.REMINDER_DONE"
     const val ACTION_SNOOZE = "com.memio.notes.REMINDER_SNOOZE"
 
-    private val format = SimpleDateFormat("EEE d MMM, HH:mm", Locale("es"))
-
     /** Texto corto, por ejemplo «🔔 lun 15 dic, 10:00 · semanal». */
-    fun label(remindAt: Long, repeat: String): String {
+    fun label(context: Context, remindAt: Long, repeat: String): String {
         val suffix = when (repeat) {
-            DAILY -> " · diario"
-            WEEKLY -> " · semanal"
-            MONTHLY -> " · mensual"
+            DAILY -> context.getString(R.string.repeat_suffix_daily)
+            WEEKLY -> context.getString(R.string.repeat_suffix_weekly)
+            MONTHLY -> context.getString(R.string.repeat_suffix_monthly)
             else -> ""
         }
-        return "🔔 ${format.format(Date(remindAt))}$suffix"
+        // Formato del idioma del celular: «lun 15 dic, 10:00» o «Mon, Dec 15, 10:00 AM».
+        val skeleton = if (android.text.format.DateFormat.is24HourFormat(context)) "EEEdMMMHHmm" else "EEEdMMMhmma"
+        val pattern = android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), skeleton)
+        return "🔔 ${SimpleDateFormat(pattern, Locale.getDefault()).format(Date(remindAt))}$suffix"
     }
 
     /** Próxima vez que tiene que sonar una repetición, después de [now]. */
@@ -118,8 +119,8 @@ object Reminders {
 
     fun notify(context: Context, noteId: String, task: NoteStore.Block.Task) {
         val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Recordatorios", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Avisos de las tareas de tus notas"
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.reminders_channel), NotificationManager.IMPORTANCE_HIGH).apply {
+            description = context.getString(R.string.reminders_channel_description)
         })
         val id = notificationId(noteId, task.id)
         val open = Intent(context, MainActivity::class.java)
@@ -133,12 +134,12 @@ object Reminders {
         val notification = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(task.text)
-            .setContentText("Recordatorio de Nooti")
+            .setContentText(context.getString(R.string.reminder_notification))
             .setCategory(Notification.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-            .addAction(Notification.Action.Builder(icon, "✓ Hecho", action(ACTION_DONE)).build())
-            .addAction(Notification.Action.Builder(icon, "Posponer 10 min", action(ACTION_SNOOZE)).build())
+            .addAction(Notification.Action.Builder(icon, context.getString(R.string.done_action), action(ACTION_DONE)).build())
+            .addAction(Notification.Action.Builder(icon, context.getString(R.string.snooze_action), action(ACTION_SNOOZE)).build())
             .build()
         manager.notify(id, notification)
     }

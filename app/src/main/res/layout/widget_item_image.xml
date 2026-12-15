@@ -16,5 +16,5 @@
         android:layout_weight="0.4"
         android:adjustViewBounds="true"
         android:scaleType="fitCenter"
-        android:contentDescription="Imagen de la nota" />
+        android:contentDescription="@string/note_image" />
 </LinearLayout>

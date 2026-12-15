@@ -16,7 +16,7 @@ class SplashActivity : Activity() {
         val image = ImageView(this).apply {
             setImageResource(R.drawable.memio_splash)
             scaleType = ImageView.ScaleType.CENTER_CROP
-            contentDescription = "Nooti"
+            contentDescription = getString(R.string.app_name)
         }
         setContentView(image)
         Handler(Looper.getMainLooper()).postDelayed({

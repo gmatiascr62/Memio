@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sumate a la lista · Nooti</title>
+<title>Join the list · Nooti</title>
 <style>
   :root { --bg: #FFFAEB; --ink: #423020; --cocoa: #6D4B35; --note: #FFF19A; }
   * { box-sizing: border-box; }
@@ -23,14 +23,29 @@
 <body>
 <main>
   <div style="font-size:44px">📝</div>
-  <h1>Te compartieron una lista</h1>
-  <p id="intro">Abrila en Nooti para verla y tachar cosas juntos.</p>
-  <a id="open" class="button primary" href="#">Abrir en Nooti</a>
-  <a class="button secondary" href="https://github.com/gmatiascr62/Memio/releases/latest/download/Nooti.apk">Todavía no tengo Nooti: descargar</a>
-  <small>Después de instalar Nooti, volvé a tocar el link que te mandaron.</small>
-  <p class="error" id="error">Este link está incompleto. Pedile a quien te lo mandó que lo envíe de nuevo.</p>
+  <h1 data-t="title">Someone shared a list with you</h1>
+  <p id="intro" data-t="intro">Open it in Nooti to see it and check things off together.</p>
+  <a id="open" class="button primary" href="#" data-t="open">Open in Nooti</a>
+  <a class="button secondary" href="https://github.com/gmatiascr62/Memio/releases/latest/download/Nooti.apk" data-t="download">I don't have Nooti yet: download</a>
+  <small data-t="after">After installing Nooti, tap the link you were sent again.</small>
+  <p class="error" id="error" data-t="error">This link is incomplete. Ask the person who sent it to send it again.</p>
 </main>
 <script>
+  // Español si el navegador está en español; si no, inglés.
+  var es = {
+    page: "Únete a la lista · Nooti",
+    title: "Te compartieron una lista",
+    intro: "Ábrela en Nooti para verla y tachar cosas juntos.",
+    open: "Abrir en Nooti",
+    download: "Todavía no tengo Nooti: descargar",
+    after: "Después de instalar Nooti, vuelve a tocar el enlace que te enviaron.",
+    error: "Este enlace está incompleto. Pídele a quien te lo envió que lo mande de nuevo."
+  };
+  if (/^es\b/i.test(navigator.language || "")) {
+    document.documentElement.lang = "es";
+    document.title = es.page;
+    document.querySelectorAll("[data-t]").forEach(function (el) { el.textContent = es[el.getAttribute("data-t")]; });
+  }
   var id = (location.hash || "").replace("#", "");
   var open = document.getElementById("open");
   if (!/^[A-Za-z0-9]{10,40}$/.test(id)) {

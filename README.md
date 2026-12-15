@@ -15,6 +15,7 @@ Notas adhesivas para Android que podés fijar como widget en la pantalla de inic
 - Fijar cualquier nota como widget desde la app («📌 Fijar»).
 - Widgets redimensionables desde 1x1 que muestran texto y fotos; se deslizan si la nota es larga.
 - Tocar un widget abre su nota para editarla, con la opción «Cambiar nota».
+- En inglés o en español según el idioma del celular (textos en `res/values` y `res/values-es`).
 
 ## Requisitos
 

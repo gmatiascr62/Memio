@@ -40,6 +40,8 @@ jobs:
         run: |
           jarsigner -verify app/build/outputs/bundle/release/app-release.aab | tee verify.txt
           grep -q "jar verified" verify.txt
+          # Huella de la clave: tiene que coincidir con el «certificado de subida» que muestra Play Console.
+          keytool -printcert -jarfile app/build/outputs/bundle/release/app-release.aab | grep -E "SHA1:|SHA256:"
           rm -f "$NOOTI_KEYSTORE"
       - uses: actions/upload-artifact@v4
         with:

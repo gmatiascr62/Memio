@@ -329,7 +329,7 @@ class MainActivity : Activity() {
             setBackgroundColor(cream)
         }
         applySystemBarPadding(root, dp(20), dp(24), dp(20), dp(16))
-        root.addView(label("Memio ✨", 30f, true))
+        root.addView(label("Nooti ✨", 30f, true))
         root.addView(label("Tus ideas, siempre a la vista", 15f).apply {
             setPadding(0, dp(6), 0, dp(18))
         })
@@ -373,7 +373,7 @@ class MainActivity : Activity() {
             val deleteMessage = when {
                 note.optString("shared").isEmpty() -> "¿Borrar esta nota?"
                 note.optBoolean("owner") -> "Esta lista está compartida: se va a borrar también para las personas con las que la compartiste."
-                else -> "Vas a salir de esta lista compartida y se va a borrar de tu Memio. Los demás la siguen teniendo."
+                else -> "Vas a salir de esta lista compartida y se va a borrar de tu Nooti. Los demás la siguen teniendo."
             }
             actions.addView(actionButton("🗑", "Borrar", danger) {
                 AlertDialog.Builder(this@MainActivity).setMessage(deleteMessage)
@@ -1010,7 +1010,7 @@ class MainActivity : Activity() {
 
     private fun sendInvite(listId: String) {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-            .putExtra(Intent.EXTRA_TEXT, "Te comparto mi lista de Memio 📝 Tocá el link para sumarte: ${Cloud.inviteLink(listId)}")
+            .putExtra(Intent.EXTRA_TEXT, "Te comparto mi lista de Nooti 📝 Tocá el link para sumarte: ${Cloud.inviteLink(listId)}")
         startActivity(Intent.createChooser(send, "Enviar link de la lista"))
     }
 
@@ -1027,7 +1027,7 @@ class MainActivity : Activity() {
         Cloud.join(this, listId, {
             restartCloud()
             if (editor == null) showHome()
-            toast("¡Listo! La lista compartida ya está en tu Memio")
+            toast("¡Listo! La lista compartida ya está en tu Nooti")
         }, { error -> toast("No se pudo abrir la lista: ${error.message ?: "sin conexión"}") })
         return true
     }
@@ -1084,7 +1084,7 @@ class MainActivity : Activity() {
         }
         card.addView(noteContent(NoteStore.blocks(note), cardContentWidth()))
         page.addView(card)
-        page.addView(label("Memio ✨", 13f, true).apply {
+        page.addView(label("Nooti ✨", 13f, true).apply {
             gravity = Gravity.END
             setPadding(0, dp(10), dp(4), 0)
         })
@@ -1115,7 +1115,7 @@ class MainActivity : Activity() {
     private fun pinNote(noteId: String) {
         val manager = AppWidgetManager.getInstance(this)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !manager.isRequestPinAppWidgetSupported) {
-            AlertDialog.Builder(this).setMessage("Tu pantalla de inicio no permite agregar widgets desde la app. Mantené presionado un espacio vacío → Widgets → Memio.")
+            AlertDialog.Builder(this).setMessage("Tu pantalla de inicio no permite agregar widgets desde la app. Mantené presionado un espacio vacío → Widgets → Nooti.")
                 .setPositiveButton("Entendido", null).show()
             return
         }
@@ -1136,7 +1136,7 @@ class MainActivity : Activity() {
         val all = notes()
         if (all.length() == 0) {
             AlertDialog.Builder(this).setTitle("Primero creá una nota")
-                .setMessage("Creá una nota desde Memio y después tocá el widget para elegirla.")
+                .setMessage("Creá una nota desde Nooti y después tocá el widget para elegirla.")
                 .setPositiveButton("Crear nota") { _, _ -> editNote(null) }
                 .setNegativeButton("Después", null).show()
             return

@@ -1,4 +1,4 @@
-# Memio ✨
+# Nooti ✨
 
 Notas adhesivas para Android que podés fijar como widget en la pantalla de inicio.
 
@@ -32,10 +32,10 @@ El APK queda en `app/build/outputs/apk/debug/app-debug.apk`.
 ## Descargar el APK
 
 La última versión está siempre en
-https://github.com/gmatiascr62/Memio/releases/latest/download/Memio.apk (sin cuenta de GitHub).
+https://github.com/gmatiascr62/Memio/releases/latest/download/Nooti.apk (sin cuenta de GitHub).
 
 Cada push a `main` compila la app con GitHub Actions. El APK se descarga desde la
-pestaña **Actions** → última ejecución de «Compilar APK Memio» → artefacto **Memio-APK**.
+pestaña **Actions** → última ejecución de «Compilar APK Nooti» → artefacto **Nooti-APK**.
 
 ## Estructura
 

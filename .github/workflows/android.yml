@@ -1,4 +1,4 @@
-name: Compilar APK Memio
+name: Compilar APK Nooti
 on:
   push:
     branches: [main]
@@ -21,13 +21,13 @@ jobs:
       - name: Publicar APK descargable
         uses: actions/upload-artifact@v4
         with:
-          name: Memio-APK
+          name: Nooti-APK
           path: app/build/outputs/apk/debug/app-debug.apk
       - name: Publicar APK en la página de descargas
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Memio.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Nooti.apk
           gh release delete memio --yes --cleanup-tag || true
-          gh release create memio Memio.apk --title "Memio" --notes "Última versión de Memio. Descargá Memio.apk e instalalo." --latest
+          gh release create memio Nooti.apk --title "Nooti" --notes "Última versión de Nooti. Descargá Nooti.apk e instalalo." --latest

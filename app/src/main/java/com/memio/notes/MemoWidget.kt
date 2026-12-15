@@ -12,9 +12,23 @@ import android.widget.RemoteViews
 
 class MemoWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        claimPendingPin(context, ids)
         ids.forEach { update(context, manager, it) }
     }
+
+    /** Vincula un widget recién agregado con la nota de «Fijar», aunque el inicio no haya avisado. */
+    private fun claimPendingPin(context: Context, ids: IntArray) {
+        val prefs = NoteStore.prefs(context)
+        val noteId = prefs.getString("pending_pin", null) ?: return
+        val recent = System.currentTimeMillis() - prefs.getLong("pending_pin_at", 0) < PIN_WINDOW_MS
+        val target = ids.firstOrNull { prefs.getString("linked_$it", null) == null }
+        if (recent && target == null) return
+        val edit = prefs.edit().remove("pending_pin").remove("pending_pin_at")
+        if (recent && target != null) edit.putString("linked_$target", noteId)
+        edit.commit()
+    }
     companion object {
+        private const val PIN_WINDOW_MS = 2 * 60 * 1000L
         val colors = intArrayOf(
             Color.rgb(255,241,154), Color.rgb(255,192,213),
             Color.rgb(174,226,255), Color.rgb(193,238,190), Color.WHITE

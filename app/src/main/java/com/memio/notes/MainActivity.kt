@@ -1124,6 +1124,9 @@ class MainActivity : Activity() {
             .putExtra("note_id", noteId)
         val callback = PendingIntent.getBroadcast(this, noteId.hashCode(), callbackIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
+        // Algunas pantallas de inicio no avisan a la app cuando el widget queda puesto:
+        // guardamos la nota pedida para que el widget nuevo la tome igual (ver MemoWidget.onUpdate).
+        prefs.edit().putString("pending_pin", noteId).putLong("pending_pin_at", System.currentTimeMillis()).apply()
         val provider = ComponentName(this, MemoWidget::class.java)
         val accepted = manager.requestPinAppWidget(provider, null, callback)
         if (!accepted) Toast.makeText(this, "No se pudo solicitar el widget", Toast.LENGTH_LONG).show()

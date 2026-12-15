@@ -12,7 +12,7 @@ class PinWidgetReceiver : BroadcastReceiver() {
         val noteId = intent.getStringExtra("note_id") ?: return
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
         NoteStore.prefs(context)
-            .edit().putString("linked_$id", noteId).apply()
+            .edit().putString("linked_$id", noteId).remove("pending_pin").remove("pending_pin_at").commit()
         MemoWidget.update(context, AppWidgetManager.getInstance(context), id)
     }
 }

@@ -1,0 +1,30 @@
+name: Publicar página de invitación (Firebase Hosting)
+on:
+  push:
+    branches: [main]
+    paths: ["docs/**", "firebase.json", ".firebaserc", ".github/workflows/hosting.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+    steps:
+      - name: Avisar si falta la clave
+        if: env.HAS_KEY != 'true'
+        run: echo "::warning::Falta el secreto FIREBASE_SERVICE_ACCOUNT; no se publica la página."
+      - uses: actions/checkout@v4
+        if: env.HAS_KEY == 'true'
+      - name: Publicar en Firebase Hosting
+        if: env.HAS_KEY == 'true'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: memio-25c7d
+          channelId: live
+      - name: Comprobar que la página responde
+        if: env.HAS_KEY == 'true'
+        run: curl -fsS https://memio-25c7d.web.app/unirse/ | grep -q "Nooti"

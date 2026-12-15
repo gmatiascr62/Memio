@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
+import android.util.Base64
 import android.util.LruCache
 import org.json.JSONArray
 import org.json.JSONObject
@@ -30,6 +31,8 @@ object NoteStore {
     }
 
     private const val MAX_IMAGE_SIDE = 1600
+    private const val SHARED_WIDTH = 320
+    private const val SHARED_MAX_HEIGHT = 640
 
     fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences("notes", Context.MODE_PRIVATE)
@@ -102,10 +105,13 @@ object NoteStore {
         val updated = blocks(note).map { block ->
             if (block is Block.Task && block.id == taskId) change(block).also { result = it } else block
         }
-        if (result == null) return null
+        val before = blocks(note).firstOrNull { it is Block.Task && it.id == taskId } as Block.Task?
+        val after = result ?: return null
         note.put("blocks", blocksToJson(updated)).put("text", plainText(updated))
         saveAll(context, notes)
-        return result
+        val listId = note.optString("shared")
+        if (listId.isNotEmpty() && before?.done != after.done) Cloud.pushTaskDone(listId, taskId, after.done)
+        return after
     }
 
     fun findTask(context: Context, noteId: String, taskId: String): Block.Task? {
@@ -163,6 +169,29 @@ object NoteStore {
         } catch (_: Exception) {
             return null
         }
+    }
+
+    fun hasImage(context: Context, file: String) = File(imagesDir(context), file).exists()
+
+    /** Copia chica (320 px de ancho, 640 de alto como máximo) en JPEG base64, para listas compartidas. */
+    fun sharedImageData(context: Context, file: String): String? = try {
+        val source = loadBitmap(context, file, SHARED_WIDTH)
+        if (source == null) null else {
+            val scale = minOf(SHARED_WIDTH.toFloat() / source.width, SHARED_MAX_HEIGHT.toFloat() / source.height, 1f)
+            val small = Bitmap.createScaledBitmap(source, (source.width * scale).toInt().coerceAtLeast(1),
+                (source.height * scale).toInt().coerceAtLeast(1), true)
+            val bytes = java.io.ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 65, it) }.toByteArray()
+            Base64.encodeToString(bytes, Base64.NO_WRAP)
+        }
+    } catch (_: Exception) { null }
+
+    /** Guarda una imagen recibida de una lista compartida. */
+    fun saveImageData(context: Context, file: String, data: String?): Boolean {
+        if (data.isNullOrEmpty() || !file.matches(Regex("[A-Za-z0-9-]+\\.jpg"))) return false
+        return try {
+            File(imagesDir(context), file).writeBytes(Base64.decode(data, Base64.DEFAULT))
+            true
+        } catch (_: Exception) { false }
     }
 
     private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 1024 / 8).toInt()) {

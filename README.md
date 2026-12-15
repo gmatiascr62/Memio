@@ -8,6 +8,8 @@ Notas adhesivas para Android que podés fijar como widget en la pantalla de inic
 - Tareas con casilla (botón ✓): se tildan desde el editor, la tarjeta o el widget, y las hechas quedan tachadas.
 - Recordatorios por tarea (botón 🔔) con fecha, hora y repetición diaria, semanal o mensual.
   La notificación trae «✓ Hecho» y «Posponer 10 min».
+- Listas compartidas («📤 Compartir» → «Compartir lista»): se mandan por link y todos ven los cambios al instante
+  (Firebase). Las fotos compartidas viajan achicadas a 320 px.
 - Agregar fotos dentro de la nota, de la galería o la cámara, justo donde está el cursor.
 - Compartir una nota como imagen JPG («📤 Compartir»), tal como se ve en la app.
 - Fijar cualquier nota como widget desde la app («📌 Fijar»).
@@ -29,6 +31,9 @@ El APK queda en `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Descargar el APK
 
+La última versión está siempre en
+https://github.com/gmatiascr62/Memio/releases/latest/download/Memio.apk (sin cuenta de GitHub).
+
 Cada push a `main` compila la app con GitHub Actions. El APK se descarga desde la
 pestaña **Actions** → última ejecución de «Compilar APK Memio» → artefacto **Memio-APK**.
 
@@ -43,6 +48,9 @@ pestaña **Actions** → última ejecución de «Compilar APK Memio» → artefa
 | `NoteWidgetService.kt` | Filas deslizables del widget (texto, tareas e imágenes). |
 | `WidgetActionActivity.kt` | Recibe los toques del widget: tildar una tarea o abrir la nota. |
 | `Reminders.kt` | Alarmas y notificaciones de los recordatorios. |
+| `Cloud.kt` | Listas compartidas en Firestore (compartir, sumarse, sincronizar). |
+| `firestore.rules` | Reglas de seguridad de Firestore (se pegan en la consola de Firebase). |
+| `docs/unirse/` | Página del link de invitación (GitHub Pages). |
 | `PinWidgetReceiver.kt` | Vincula la nota con el widget recién fijado. |
 
 Las notas se guardan como JSON en `SharedPreferences` (`notes` → `all_notes`). Cada nota

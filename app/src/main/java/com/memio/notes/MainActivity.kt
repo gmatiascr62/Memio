@@ -52,6 +52,7 @@ import android.view.WindowInsetsController
 import android.widget.*
 import androidx.core.content.FileProvider
 import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory
+import com.google.firebase.firestore.ListenerRegistration
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -77,7 +78,14 @@ class MainActivity : Activity() {
     /** Archivo donde la cámara está guardando la foto. */
     private var pendingCamera: File? = null
 
-    private class Editor(val noteId: String?, val fromWidget: Int, val input: EditText, var color: Int, val initial: String)
+    /** [base] y [baseColor]: la nota guardada al abrir el editor, para subir solo lo que cambió si es compartida. */
+    private class Editor(val noteId: String?, val fromWidget: Int, val input: EditText, var color: Int, val initial: String,
+                         val base: List<NoteStore.Block>, val baseColor: Int)
+
+    /** Escuchas de las listas compartidas mientras la app está a la vista. */
+    private var cloudListeners: List<ListenerRegistration> = emptyList()
+    private var started = false
+    private var homeScroll: ScrollView? = null
 
     /** Imagen dentro del texto del editor; [file] es el nombre guardado en la nota. */
     private class NoteImageSpan(drawable: Drawable, val file: String) : ImageSpan(drawable, DynamicDrawableSpan.ALIGN_BOTTOM)
@@ -151,6 +159,7 @@ class MainActivity : Activity() {
             return
         }
         showHome()
+        if (savedInstanceState == null && handleJoinLink(intent)) return
         val openNote = intent.getStringExtra("open_note")
         if (savedInstanceState == null && openNote != null) {
             window.decorView.post { if (NoteStore.indexOf(notes(), openNote) >= 0) editNote(openNote) }
@@ -324,7 +333,9 @@ class MainActivity : Activity() {
         })
         root.addView(pillButton("＋  Nueva nota", Color.WHITE, fill = cocoa, size = 17f, radius = 16) { editNote(null) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54)))
+        val previousScroll = homeScroll?.scrollY ?: 0
         val scroll = ScrollView(this)
+        homeScroll = scroll
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val all = notes()
         if (all.length() == 0) {
@@ -342,6 +353,12 @@ class MainActivity : Activity() {
                 elevation = dp(3).toFloat()
                 background = noteBackground(color)
             }
+            if (note.optString("shared").isNotEmpty()) {
+                card.addView(label(if (note.optBoolean("owner")) "👥 Compartida" else "👥 Compartida conmigo", 12f, true).apply {
+                    alpha = 0.7f
+                    setPadding(0, 0, 0, dp(6))
+                })
+            }
             card.addView(noteContent(NoteStore.blocks(note), cardContentWidth(), noteId).apply {
                 minimumHeight = dp(65)
                 gravity = Gravity.CENTER
@@ -350,9 +367,14 @@ class MainActivity : Activity() {
             val actions = LinearLayout(this).apply { setPadding(0, dp(10), 0, 0) }
             actions.addView(actionButton("✎", "Editar", ink) { editNote(noteId) }, actionParams(true))
             actions.addView(actionButton("📌", "Fijar", ink) { pinNote(noteId) }, actionParams(false))
-            actions.addView(actionButton("📤", "Compartir", ink) { shareNote(noteId) }, actionParams(false))
+            actions.addView(actionButton("📤", "Compartir", ink) { shareMenu(noteId) }, actionParams(false))
+            val deleteMessage = when {
+                note.optString("shared").isEmpty() -> "¿Borrar esta nota?"
+                note.optBoolean("owner") -> "Esta lista está compartida: se va a borrar también para las personas con las que la compartiste."
+                else -> "Vas a salir de esta lista compartida y se va a borrar de tu Memio. Los demás la siguen teniendo."
+            }
             actions.addView(actionButton("🗑", "Borrar", danger) {
-                AlertDialog.Builder(this@MainActivity).setMessage("¿Borrar esta nota?")
+                AlertDialog.Builder(this@MainActivity).setMessage(deleteMessage)
                     .setNegativeButton("Cancelar", null)
                     .setPositiveButton("Borrar") { _, _ ->
                         deleteNote(noteId)
@@ -365,12 +387,19 @@ class MainActivity : Activity() {
             })
         }
         scroll.addView(list)
+        scroll.post { scroll.scrollTo(0, previousScroll) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(label("Tocá «📌 Fijar» en cualquier nota para colocarla como widget.", 13f))
         setContentView(root)
     }
 
     private fun deleteNote(noteId: String) {
+        notes().let { it.optJSONObject(NoteStore.indexOf(it, noteId)) }?.let { note ->
+            val listId = note.optString("shared")
+            if (listId.isNotEmpty()) {
+                if (note.optBoolean("owner")) Cloud.stopSharing(this, listId) else Cloud.leave(this, listId)
+            }
+        }
         val updated = notes()
         val index = NoteStore.indexOf(updated, noteId)
         if (index < 0) return
@@ -665,7 +694,9 @@ class MainActivity : Activity() {
             setSelection(text.length)
         }
         root.addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(12) })
-        val state = Editor(noteId, fromWidget, input, color, initial)
+        val stored = noteId?.let { id -> notes().let { it.optJSONObject(NoteStore.indexOf(it, id)) } }
+        val state = Editor(noteId, fromWidget, input, color, initial,
+            stored?.let { NoteStore.blocks(it) } ?: emptyList(), stored?.optInt("color", 0) ?: color)
         editor = state
 
         // Tocar una casilla la tilda; tocar una imagen ofrece quitarla. Si el dedo se movió, era para desplazar.
@@ -843,16 +874,23 @@ class MainActivity : Activity() {
             showHome()
             return
         }
+        if (snapshot(blocks, state.color) == state.initial) {
+            showHome()
+            return
+        }
         val updated = notes()
-        val note = JSONObject()
+        // Se busca por id al guardar: si la nota se borró mientras tanto, se guarda como nueva.
+        val index = state.noteId?.let { NoteStore.indexOf(updated, it) } ?: -1
+        // Se parte de la nota guardada para no perder datos como el id de la lista compartida.
+        val note = (if (index >= 0) updated.getJSONObject(index) else JSONObject())
             .put("id", state.noteId ?: UUID.randomUUID().toString())
             .put("text", NoteStore.plainText(blocks))
             .put("color", state.color)
             .put("blocks", NoteStore.blocksToJson(blocks))
-        // Se busca por id al guardar: si la nota se borró mientras tanto, se guarda como nueva.
-        val index = state.noteId?.let { NoteStore.indexOf(updated, it) } ?: -1
-        if (index < 0) updated.put(note) else updated.put(index, note)
+        if (index < 0) updated.put(note)
         save(updated)
+        val listId = note.optString("shared")
+        if (listId.isNotEmpty()) Cloud.pushEdit(this, listId, state.base, blocks, state.baseColor, state.color)
         showHome()
     }
 
@@ -920,6 +958,101 @@ class MainActivity : Activity() {
                 if (files.isEmpty()) toast("No se pudo agregar la imagen") else insertImages(files)
             }
         }.start()
+    }
+
+    private fun shareMenu(noteId: String) {
+        val note = notes().let { it.optJSONObject(NoteStore.indexOf(it, noteId)) } ?: return
+        val listId = note.optString("shared")
+        if (listId.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("Compartir")
+                .setItems(arrayOf("👥  Compartir lista (editar juntos)", "🖼  Enviar como imagen")) { _, which ->
+                    if (which == 0) shareList(noteId) else shareNote(noteId)
+                }.setNegativeButton("Cancelar", null).show()
+            return
+        }
+        val owner = note.optBoolean("owner")
+        AlertDialog.Builder(this).setTitle("Lista compartida")
+            .setItems(arrayOf("🔗  Enviar el link de nuevo", "🖼  Enviar como imagen",
+                if (owner) "🚫  Dejar de compartir" else "🚪  Salir de la lista")) { _, which ->
+                when (which) {
+                    0 -> sendInvite(listId)
+                    1 -> shareNote(noteId)
+                    else -> AlertDialog.Builder(this)
+                        .setMessage(if (owner) "La lista se va a borrar para los demás. Vos te quedás con la nota."
+                                    else "Dejás de ver los cambios de los demás. Te quedás con una copia de la nota.")
+                        .setNegativeButton("Cancelar", null)
+                        .setPositiveButton(if (owner) "Dejar de compartir" else "Salir") { _, _ ->
+                            if (owner) Cloud.stopSharing(this, listId) else Cloud.leave(this, listId)
+                            restartCloud()
+                            showHome()
+                        }.show()
+                }
+            }.setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun shareList(noteId: String) {
+        toast("Preparando la lista…")
+        Cloud.share(this, noteId, { listId ->
+            restartCloud()
+            showHome()
+            sendInvite(listId)
+        }, { error -> runOnUiThread { toast("No se pudo compartir: ${error.message ?: "sin conexión"}") } })
+    }
+
+    private fun sendInvite(listId: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, "Te comparto mi lista de Memio 📝 Tocá el link para sumarte: ${Cloud.inviteLink(listId)}")
+        startActivity(Intent.createChooser(send, "Enviar link de la lista"))
+    }
+
+    /** Link memio://unirse/<id>: se suma a la lista compartida. */
+    private fun handleJoinLink(intent: Intent?): Boolean {
+        val uri = intent?.data ?: return false
+        if (uri.scheme != "memio" || uri.host != "unirse") return false
+        val listId = uri.lastPathSegment.orEmpty()
+        if (!Cloud.isValidListId(listId)) {
+            toast("El link de la lista no es válido")
+            return true
+        }
+        toast("Sumándote a la lista…")
+        Cloud.join(this, listId, {
+            restartCloud()
+            if (editor == null) showHome()
+            toast("¡Listo! La lista compartida ya está en tu Memio")
+        }, { error -> toast("No se pudo abrir la lista: ${error.message ?: "sin conexión"}") })
+        return true
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleJoinLink(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        started = true
+        restartCloud()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        started = false
+        cloudListeners.forEach { it.remove() }
+        cloudListeners = emptyList()
+    }
+
+    /** Vuelve a escuchar las listas compartidas (por ejemplo, después de compartir o sumarse a una). */
+    private fun restartCloud() {
+        cloudListeners.forEach { it.remove() }
+        cloudListeners = emptyList()
+        val shared = notes().let { all -> (0 until all.length()).any { all.optJSONObject(it)?.optString("shared")?.isNotEmpty() == true } }
+        if (!shared) return
+        Cloud.withUser({
+            if (started) {
+                cloudListeners.forEach { listener -> listener.remove() }
+                cloudListeners = Cloud.listen(this) { if (editor == null) showHome() }
+            }
+        }, {})
     }
 
     /** Comparte la nota como una imagen JPG que se ve igual que la tarjeta de la app. */

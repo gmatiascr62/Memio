@@ -80,7 +80,7 @@ class MainActivity : Activity() {
 
     /** Editor abierto; null mientras se ve la lista de notas. */
     private var editor: Editor? = null
-        set(value) { field = value; updateBackCallback() }
+        set(value) { field = value; syncEditorBackCallback() }
     /** Desde Android 13 el botón «atrás» del editor se atiende con este callback (en Android 16 es la única forma). */
     private var backCallback: Any? = null
     /** Archivo donde la cámara está guardando la foto. */
@@ -210,7 +210,7 @@ class MainActivity : Activity() {
     }
 
     @Deprecated("Deprecated in Java")
-    private fun updateBackCallback() {
+    private fun syncEditorBackCallback() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val current = backCallback as OnBackInvokedCallback?
         if (editor != null && current == null) {

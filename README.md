@@ -15,6 +15,7 @@ Notas adhesivas para Android que podés fijar como widget en la pantalla de inic
 - Fijar cualquier nota como widget desde la app («📌 Fijar»).
 - Widgets redimensionables desde 1x1 que muestran texto y fotos; se deslizan si la nota es larga.
 - Tocar un widget abre su nota para editarla, con la opción «Cambiar nota».
+- Banner de publicidad (AdMob) en la pantalla principal y compra única «Quitar publicidad» con Google Play.
 - En inglés o en español según el idioma del celular (textos en `res/values` y `res/values-es`).
 
 ## Requisitos
@@ -51,6 +52,8 @@ pestaña **Actions** → última ejecución de «Compilar APK Nooti» → artefa
 | `Reminders.kt` | Alarmas y notificaciones de los recordatorios. |
 | `Cloud.kt` | Listas compartidas en Firestore (compartir, sumarse, sincronizar). |
 | `firestore.rules` | Reglas de seguridad de Firestore (se pegan en la consola de Firebase). |
+| `Ads.kt` | Publicidad de AdMob y consentimiento (Europa). Los códigos de AdMob están en `app/build.gradle.kts`. |
+| `Purchases.kt` | Compra «Quitar publicidad» (producto `remove_ads` en Play Console). |
 | `docs/unirse/` | Página del link de invitación, publicada en Firebase Hosting (https://memio-25c7d.web.app/unirse/) por `.github/workflows/hosting.yml`. |
 | `PinWidgetReceiver.kt` | Vincula la nota con el widget recién fijado. |
 

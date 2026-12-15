@@ -51,7 +51,7 @@ pestaña **Actions** → última ejecución de «Compilar APK Nooti» → artefa
 | `Reminders.kt` | Alarmas y notificaciones de los recordatorios. |
 | `Cloud.kt` | Listas compartidas en Firestore (compartir, sumarse, sincronizar). |
 | `firestore.rules` | Reglas de seguridad de Firestore (se pegan en la consola de Firebase). |
-| `docs/unirse/` | Página del link de invitación (GitHub Pages). |
+| `docs/unirse/` | Página del link de invitación, publicada en Firebase Hosting (https://memio-25c7d.web.app/unirse/) por `.github/workflows/hosting.yml`. |
 | `PinWidgetReceiver.kt` | Vincula la nota con el widget recién fijado. |
 
 Las notas se guardan como JSON en `SharedPreferences` (`notes` → `all_notes`). Cada nota

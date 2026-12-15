@@ -25,7 +25,7 @@ object Cloud {
     /** Error con un motivo para mostrar (texto en strings.xml). */
     class CloudException(val reason: Int) : Exception()
 
-    const val INVITE_URL = "https://gmatiascr62.github.io/Memio/unirse/#"
+    const val INVITE_URL = "https://memio-25c7d.web.app/unirse/#"
 
     private val db: FirebaseFirestore get() = FirebaseFirestore.getInstance()
     private fun list(listId: String) = db.collection("lists").document(listId)

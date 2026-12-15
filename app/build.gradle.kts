@@ -32,9 +32,9 @@ android {
             resValue("string", "admob_banner_id", "ca-app-pub-3940256099942544/9214589741")
         }
         release {
-            // TODO: reemplazar por los códigos reales de AdMob de Nooti.
-            manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
-            resValue("string", "admob_banner_id", "ca-app-pub-3940256099942544/9214589741")
+            // Códigos reales de AdMob de Nooti (app y bloque «Banner inicio»).
+            manifestPlaceholders["admobAppId"] = "ca-app-pub-8878320080163734~8851529324"
+            resValue("string", "admob_banner_id", "ca-app-pub-8878320080163734/5626775193")
             isMinifyEnabled = false
             if (keystorePath != null) signingConfig = signingConfigs.getByName("upload")
         }

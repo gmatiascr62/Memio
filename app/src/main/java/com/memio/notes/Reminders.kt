@@ -181,11 +181,15 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 }
 
-/** Las alarmas se borran al reiniciar el celular o actualizar la app: se vuelven a programar. */
+/**
+ * Las alarmas se borran al reiniciar el celular o actualizar la app: se vuelven a programar.
+ * También cuando la persona activa «Alarmas y recordatorios», para que pasen a ser exactas.
+ */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> Reminders.sync(context)
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> Reminders.sync(context)
         }
     }
 }

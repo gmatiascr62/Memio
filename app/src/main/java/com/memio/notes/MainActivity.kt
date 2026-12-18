@@ -1144,12 +1144,14 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         started = true
+        ListWatcher.appVisible = true
         restartCloud()
     }
 
     override fun onStop() {
         super.onStop()
         started = false
+        ListWatcher.appVisible = false
         cloudListeners.forEach { it.remove() }
         cloudListeners = emptyList()
     }
@@ -1158,8 +1160,16 @@ class MainActivity : Activity() {
     private fun restartCloud() {
         cloudListeners.forEach { it.remove() }
         cloudListeners = emptyList()
-        val shared = notes().let { all -> (0 until all.length()).any { all.optJSONObject(it)?.optString("shared")?.isNotEmpty() == true } }
-        if (!shared) return
+        if (!ListWatcher.hasSharedLists(this)) {
+            ListWatcher.cancel(this)
+            return
+        }
+        // Con la app cerrada, los cambios de otros se revisan cada 15 minutos y se avisan con una notificación.
+        ListWatcher.schedule(this)
+        if (!prefs.getBoolean("asked_list_notifications", false)) {
+            prefs.edit().putBoolean("asked_list_notifications", true).apply()
+            askNotificationPermission()
+        }
         Cloud.withUser({
             if (started) {
                 cloudListeners.forEach { listener -> listener.remove() }

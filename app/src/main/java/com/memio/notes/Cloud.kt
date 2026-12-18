@@ -1,6 +1,7 @@
 package com.memio.notes
 
 import android.content.Context
+import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -10,6 +11,7 @@ import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 /**
  * Listas compartidas en Firestore.
@@ -24,6 +26,9 @@ import java.util.UUID
 object Cloud {
     /** Error con un motivo para mostrar (texto en strings.xml). */
     class CloudException(val reason: Int) : Exception()
+
+    /** Cambios que hizo otra persona en una lista, para avisar con la app cerrada. */
+    data class ListChange(val noteId: String, val name: String, val lines: List<String>)
 
     const val INVITE_URL = "https://memio-25c7d.web.app/unirse/#"
 
@@ -216,6 +221,30 @@ object Cloud {
         note.put("color", color.coerceIn(MemoWidget.colors.indices))
         NoteStore.saveAll(context, notes)
         return true
+    }
+
+    /**
+     * Trae cada lista compartida y aplica lo que cambiaron otras personas. Devuelve qué cambió en cada una.
+     * Bloquea el hilo: se usa desde [ListWatchWorker], nunca desde el hilo principal.
+     * Lo que este celular cambió sin internet viaja dentro de la respuesta de Firestore, así que no cuenta como cambio.
+     */
+    fun fetchChanges(context: Context): List<ListChange> {
+        if (FirebaseAuth.getInstance().currentUser == null) return emptyList()
+        val notes = NoteStore.all(context)
+        val shared = (0 until notes.length()).mapNotNull { notes.optJSONObject(it) }.filter { it.optString("shared").isNotEmpty() }
+        return shared.mapNotNull { note ->
+            val listId = note.optString("shared")
+            val before = NoteStore.blocks(note)
+            val snapshot = try {
+                Tasks.await(items(listId).get(), 30, TimeUnit.SECONDS)
+            } catch (_: Exception) {
+                return@mapNotNull null  // Sin internet, o la lista ya no existe.
+            }
+            if (snapshot.metadata.isFromCache || !applyItems(context, listId, snapshot.documents)) return@mapNotNull null
+            val all = NoteStore.all(context)
+            val after = all.optJSONObject(sharedIndex(all, listId))?.let { NoteStore.blocks(it) } ?: return@mapNotNull null
+            ListChange(note.optString("id"), ListWatcher.listName(context, after), ListWatcher.describe(context, before, after))
+        }
     }
 
     /**

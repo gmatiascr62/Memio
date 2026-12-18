@@ -97,4 +97,10 @@
     <string name="store_unavailable">Google Play isn\'t available right now. Try again in a moment.</string>
     <string name="privacy_options">Ad privacy options</string>
     <string name="thanks_ad_free">Thanks! Ads removed 🎉</string>
+    <string name="list_changes_channel">Shared lists</string>
+    <string name="list_changes_channel_description">Lets you know when someone changes a shared list</string>
+    <string name="list_changed_title">Changes in “%1$s”</string>
+    <string name="list_changed_generic">Someone made changes to this list</string>
+    <string name="list_changed_more">and %1$d more</string>
+    <string name="list_changed_untitled">Shared list</string>
 </resources>

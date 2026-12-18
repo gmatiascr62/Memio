@@ -10,6 +10,8 @@ Notas adhesivas para Android que podés fijar como widget en la pantalla de inic
   La notificación trae «✓ Hecho» y «Posponer 10 min».
 - Listas compartidas («📤 Compartir» → «Compartir lista»): se mandan por link y todos ven los cambios al instante
   (Firebase). Las fotos compartidas viajan achicadas a 320 px.
+  Con la app cerrada, cada 15 minutos se revisan las listas y llega una notificación si alguien las cambió
+  («✓ fideos», «+ arroz»).
 - Agregar fotos dentro de la nota, de la galería o la cámara, justo donde está el cursor.
 - Compartir una nota como imagen JPG («📤 Compartir»), tal como se ve en la app.
 - Fijar cualquier nota como widget desde la app («📌 Fijar»).
@@ -51,6 +53,7 @@ pestaña **Actions** → última ejecución de «Compilar APK Nooti» → artefa
 | `WidgetActionActivity.kt` | Recibe los toques del widget: tildar una tarea o abrir la nota. |
 | `Reminders.kt` | Alarmas y notificaciones de los recordatorios. |
 | `Cloud.kt` | Listas compartidas en Firestore (compartir, sumarse, sincronizar). |
+| `ListWatcher.kt` | Revisión de las listas compartidas cada 15 minutos (WorkManager) y notificación de cambios. |
 | `firestore.rules` | Reglas de seguridad de Firestore (se pegan en la consola de Firebase). |
 | `Ads.kt` | Publicidad de AdMob y consentimiento (Europa). Los códigos de AdMob están en `app/build.gradle.kts`. |
 | `Purchases.kt` | Compra «Quitar publicidad» (producto `remove_ads` en Play Console). |

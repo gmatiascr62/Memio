@@ -76,6 +76,8 @@ class MainActivity : Activity() {
     /** Se llama cuando el cursor del editor cambia de lugar (para marcar el botón ✓). */
     private var onCursorMoved: (() -> Unit)? = null
     private val prefs by lazy { NoteStore.prefs(this) }
+    /** Notas tal como se dibujaron en el inicio, para redibujar si cambiaron con la app en segundo plano (widget, aviso). */
+    private var homeNotes: String? = null
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
 
     /** Editor abierto; null mientras se ve la lista de notas. */
@@ -365,6 +367,7 @@ class MainActivity : Activity() {
     private fun showHome() {
         editor = null
         onCursorMoved = null
+        homeNotes = prefs.getString("all_notes", "[]")
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(cream)
@@ -1145,6 +1148,8 @@ class MainActivity : Activity() {
         super.onStart()
         started = true
         ListWatcher.appVisible = true
+        // Si se tildó algo desde el widget o llegó un cambio de una lista mientras la app estaba atrás, se redibuja.
+        if (editor == null && homeNotes != null && homeNotes != prefs.getString("all_notes", "[]")) showHome()
         restartCloud()
     }
 

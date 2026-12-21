@@ -83,6 +83,9 @@ class MainActivity : Activity() {
     /** Editor abierto; null mientras se ve la lista de notas. */
     private var editor: Editor? = null
         set(value) { field = value; syncEditorBackCallback() }
+    /** true mientras se ve el mosaico con todas las notas; «atrás» vuelve al inicio. */
+    private var board = false
+        set(value) { field = value; syncEditorBackCallback() }
     /** Desde Android 13 el botón «atrás» del editor se atiende con este callback (en Android 16 es la única forma). */
     private var backCallback: Any? = null
     /** Archivo donde la cámara está guardando la foto. */
@@ -214,11 +217,12 @@ class MainActivity : Activity() {
     private fun syncEditorBackCallback() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val current = backCallback as OnBackInvokedCallback?
-        if (editor != null && current == null) {
-            val callback = OnBackInvokedCallback { saveEditor() }
+        val needed = editor != null || board
+        if (needed && current == null) {
+            val callback = OnBackInvokedCallback { if (editor != null) saveEditor() else showHome() }
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
             backCallback = callback
-        } else if (editor == null && current != null) {
+        } else if (!needed && current != null) {
             onBackInvokedDispatcher.unregisterOnBackInvokedCallback(current)
             backCallback = null
         }
@@ -228,6 +232,8 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         if (editor != null) {
             saveEditor()
+        } else if (board) {
+            showHome()
         } else {
             @Suppress("DEPRECATION")
             super.onBackPressed()
@@ -366,6 +372,7 @@ class MainActivity : Activity() {
 
     private fun showHome() {
         editor = null
+        board = false
         onCursorMoved = null
         homeNotes = prefs.getString("all_notes", "[]")
         val root = LinearLayout(this).apply {
@@ -773,8 +780,128 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Todas las notas en mosaico de dos columnas, como post-its. Tocar una la abre. */
+    private fun showBoard() {
+        editor = null
+        board = true
+        onCursorMoved = null
+        adBar = null
+        homeNotes = prefs.getString("all_notes", "[]")
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(cream)
+        }
+        applySystemBarPadding(root, dp(16), dp(12), dp(16), dp(12))
+        val bar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        bar.addView(pillButton("←", ink, fill = inkTint, size = 18f) { showHome() }, LinearLayout.LayoutParams(dp(48), dp(44)))
+        bar.addView(label(getString(R.string.all_notes), 21f, true).apply { setPadding(dp(14), 0, dp(8), 0) },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(pillButton(getString(R.string.new_note_short), Color.WHITE, fill = cocoa, size = 16f) { editNote(null) }.apply {
+            setPadding(dp(16), 0, dp(16), 0)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)))
+        root.addView(bar)
+
+        val all = notes()
+        if (all.length() == 0) {
+            root.addView(label(getString(R.string.no_notes), 16f).apply { setPadding(0, dp(24), 0, 0) })
+            setContentView(root)
+            return
+        }
+        val gap = dp(10)
+        val columnWidth = (resources.displayMetrics.widthPixels - dp(16 * 2) - gap) / 2
+        val columns = LinearLayout(this).apply { setPadding(0, dp(12), 0, dp(12)) }
+        val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        columns.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        columns.addView(right, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = gap })
+        // Cada tarjeta va a la columna más corta (por cantidad estimada de líneas), así el mosaico queda parejo.
+        var leftHeight = 0
+        var rightHeight = 0
+        for (i in 0 until all.length()) {
+            val note = all.optJSONObject(i) ?: continue
+            val (card, height) = boardCard(note, columnWidth)
+            val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = gap
+            }
+            if (leftHeight <= rightHeight) { left.addView(card, params); leftHeight += height }
+            else { right.addView(card, params); rightHeight += height }
+        }
+        root.addView(ScrollView(this).apply { addView(columns) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
+    }
+
+    /** Tarjeta chica del mosaico y su alto estimado en líneas. Muestra el principio de la nota. */
+    private fun boardCard(note: JSONObject, width: Int): Pair<View, Int> {
+        val noteId = note.optString("id")
+        val color = note.optInt("color", 0).coerceIn(MemoWidget.colors.indices)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            elevation = dp(2).toFloat()
+            background = noteBackground(color)
+            minimumHeight = dp(70)
+            isClickable = true
+            setOnClickListener { editNote(noteId) }
+        }
+        var lines = 2
+        if (note.optString("shared").isNotEmpty()) {
+            card.addView(label(getString(if (note.optBoolean("owner")) R.string.shared_by_me else R.string.shared_with_me), 11f, true).apply {
+                alpha = 0.7f
+                setPadding(0, 0, 0, dp(4))
+            })
+            lines++
+        }
+        val blocks = NoteStore.blocks(note)
+        if (blocks.isEmpty()) card.addView(label(getString(R.string.empty_note), 14f).apply { alpha = 0.6f })
+        val shown = blocks.take(BOARD_BLOCKS)
+        shown.forEach { block ->
+            when (block) {
+                is NoteStore.Block.Text -> {
+                    if (block.text.isBlank()) return@forEach
+                    card.addView(label(block.text, 14f).apply {
+                        maxLines = 5
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        setPadding(0, dp(1), 0, dp(1))
+                    })
+                    lines += block.text.lines().size.coerceAtMost(5)
+                }
+                is NoteStore.Block.Task -> {
+                    card.addView(label((if (block.done) "☑ " else "☐ ") + block.text, 14f).apply {
+                        maxLines = 2
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        styleTaskText(this, block.done)
+                        setPadding(0, dp(1), 0, dp(1))
+                    })
+                    lines++
+                }
+                is NoteStore.Block.Image -> {
+                    val maxWidth = (width * 0.6f).toInt()
+                    val bitmap = NoteStore.loadBitmap(this, block.file, maxWidth) ?: return@forEach
+                    val (w, h) = imageSize(bitmap, maxWidth)
+                    card.addView(ImageView(this).apply {
+                        setImageDrawable(RoundedBitmapDrawableFactory.create(resources, bitmap).apply {
+                            cornerRadius = dp(6) * bitmap.width.toFloat() / w
+                        })
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        contentDescription = getString(R.string.note_image)
+                    }, LinearLayout.LayoutParams(w, h).apply {
+                        gravity = Gravity.CENTER_HORIZONTAL
+                        setMargins(0, dp(4), 0, dp(4))
+                    })
+                    lines += 4
+                }
+            }
+        }
+        if (blocks.size > shown.size) {
+            card.addView(label("…", 14f).apply { alpha = 0.6f })
+            lines++
+        }
+        return card to lines
+    }
+
     private fun showEditor(noteId: String?, fromWidget: Int, blocks: List<NoteStore.Block>, color: Int, initial: String) {
         adBar = null
+        board = false
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(cream)
@@ -911,6 +1038,18 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) })
         }
         root.addView(tools)
+
+        // Guardan la nota abierta y pasan a una nota nueva o al mosaico con todas.
+        val more = LinearLayout(this).apply { setPadding(0, dp(8), 0, 0) }
+        more.addView(pillButton(getString(R.string.add_note_button), ink, fill = inkTint) {
+            saveEditor()
+            editNote(null)
+        }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        more.addView(pillButton(getString(R.string.view_notes_button), ink, fill = inkTint) {
+            saveEditor()
+            showBoard()
+        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) })
+        root.addView(more)
 
         setContentView(root)
         input.requestFocus()
@@ -1149,7 +1288,9 @@ class MainActivity : Activity() {
         started = true
         ListWatcher.appVisible = true
         // Si se tildó algo desde el widget o llegó un cambio de una lista mientras la app estaba atrás, se redibuja.
-        if (editor == null && homeNotes != null && homeNotes != prefs.getString("all_notes", "[]")) showHome()
+        if (editor == null && homeNotes != null && homeNotes != prefs.getString("all_notes", "[]")) {
+            if (board) showBoard() else showHome()
+        }
         restartCloud()
     }
 
@@ -1273,6 +1414,8 @@ class MainActivity : Activity() {
     companion object {
         /** Parte del ancho de la nota que ocupa cada foto. */
         private const val IMAGE_FRACTION = 0.4f
+        /** Bloques (líneas, tareas o fotos) que muestra cada tarjeta del mosaico. */
+        private const val BOARD_BLOCKS = 8
         private const val REQ_GALLERY = 1
         private const val REQ_CAMERA = 2
         private const val REQ_NOTIFICATIONS = 3

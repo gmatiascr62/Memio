@@ -101,4 +101,8 @@
     <string name="list_changed_generic">Alguien hizo cambios en esta lista</string>
     <string name="list_changed_more">y %1$d más</string>
     <string name="list_changed_untitled">Lista compartida</string>
+    <string name="add_note_button">➕  Nueva nota</string>
+    <string name="view_notes_button">🗂  Ver notas</string>
+    <string name="all_notes">Todas las notas</string>
+    <string name="new_note_short">+ Nueva</string>
 </resources>

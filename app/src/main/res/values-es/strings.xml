@@ -105,4 +105,9 @@
     <string name="view_notes_button">🗂  Ver notas</string>
     <string name="all_notes">Todas las notas</string>
     <string name="new_note_short">+ Nueva</string>
+    <string name="deco_title">Adorno</string>
+    <string name="deco_none">Ninguno</string>
+    <string name="deco_pin">Chinche</string>
+    <string name="deco_tape">Cinta</string>
+    <string name="deco_done">Listo</string>
 </resources>

@@ -107,4 +107,9 @@
     <string name="view_notes_button">🗂  View notes</string>
     <string name="all_notes">All notes</string>
     <string name="new_note_short">+ New</string>
+    <string name="deco_title">Decoration</string>
+    <string name="deco_none">None</string>
+    <string name="deco_pin">Pin</string>
+    <string name="deco_tape">Tape</string>
+    <string name="deco_done">Done</string>
 </resources>

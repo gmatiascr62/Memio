@@ -12,6 +12,8 @@ Notas adhesivas para Android que podés fijar como widget en la pantalla de inic
   (Firebase). Las fotos compartidas viajan achicadas a 320 px.
   Con la app cerrada, cada 15 minutos se revisan las listas y llega una notificación si alguien las cambió
   («✓ fideos», «+ arroz»).
+- Adorno por nota (botón 📌 del editor): chinche o cinta en 5 colores, en el widget y en las tarjetas.
+- «Ver notas»: todas las notas en mosaico de dos columnas.
 - Agregar fotos dentro de la nota, de la galería o la cámara, justo donde está el cursor.
 - Compartir una nota como imagen JPG («📤 Compartir»), tal como se ve en la app.
 - Fijar cualquier nota como widget desde la app («📌 Fijar»).

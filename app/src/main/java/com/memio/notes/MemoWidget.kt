@@ -35,6 +35,26 @@ class MemoWidget : AppWidgetProvider() {
         )
         private val backgrounds = intArrayOf(R.drawable.note_color_0, R.drawable.note_color_1, R.drawable.note_color_2, R.drawable.note_color_3, R.drawable.note_color_4)
 
+        /** Adornos de la nota ("deco" en el JSON): sin adorno, chinche o cinta. */
+        const val DECO_NONE = 0
+        const val DECO_PIN = 1
+        const val DECO_TAPE = 2
+        /** Colores del adorno ("deco_color"): rosa, celeste, verde, lila y naranja. */
+        val decoColors = intArrayOf(
+            Color.rgb(250,160,190), Color.rgb(132,200,240), Color.rgb(150,215,140), Color.rgb(195,165,238), Color.rgb(250,182,112)
+        )
+        private val pins = intArrayOf(R.drawable.deco_pin_0, R.drawable.deco_pin_1, R.drawable.deco_pin_2, R.drawable.deco_pin_3, R.drawable.deco_pin_4)
+        private val tapes = intArrayOf(R.drawable.deco_tape_0, R.drawable.deco_tape_1, R.drawable.deco_tape_2, R.drawable.deco_tape_3, R.drawable.deco_tape_4)
+
+        fun deco(note: org.json.JSONObject?): Int = (note?.optInt("deco", DECO_NONE) ?: DECO_NONE).let { if (it in DECO_PIN..DECO_TAPE) it else DECO_NONE }
+        fun decoColor(note: org.json.JSONObject?): Int = (note?.optInt("deco_color", 0) ?: 0).coerceIn(decoColors.indices)
+        /** Imagen del adorno, o 0 si no tiene. */
+        fun decoImage(deco: Int, color: Int): Int = when (deco) {
+            DECO_PIN -> pins[color.coerceIn(pins.indices)]
+            DECO_TAPE -> tapes[color.coerceIn(tapes.indices)]
+            else -> 0
+        }
+
         fun updateAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             manager.getAppWidgetIds(ComponentName(context, MemoWidget::class.java)).forEach { update(context, manager, it) }
@@ -46,6 +66,16 @@ class MemoWidget : AppWidgetProvider() {
             val color = (note?.optInt("color", 0) ?: 0).coerceIn(colors.indices)
             val views = RemoteViews(context.packageName, R.layout.widget_note)
             views.setInt(R.id.widget_root, "setBackgroundResource", backgrounds[color])
+            // Con adorno, la nota baja un poco y la primera línea deja lugar a la chinche o la cinta.
+            val deco = deco(note)
+            val density = context.resources.displayMetrics.density
+            views.setViewVisibility(R.id.deco_space, if (deco == DECO_NONE) android.view.View.GONE else android.view.View.VISIBLE)
+            views.setViewVisibility(R.id.deco_pin, if (deco == DECO_PIN) android.view.View.VISIBLE else android.view.View.GONE)
+            views.setViewVisibility(R.id.deco_tape, if (deco == DECO_TAPE) android.view.View.VISIBLE else android.view.View.GONE)
+            if (deco != DECO_NONE) {
+                views.setImageViewResource(if (deco == DECO_PIN) R.id.deco_pin else R.id.deco_tape, decoImage(deco, decoColor(note)))
+            }
+            views.setViewPadding(R.id.note_list, 0, ((if (deco == DECO_NONE) 0 else 18) * density).toInt(), 0, (20 * density).toInt())
             val adapter = Intent(context, NoteWidgetService::class.java)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
             // Un Uri distinto por widget para que el sistema no reutilice la lista de otro widget.

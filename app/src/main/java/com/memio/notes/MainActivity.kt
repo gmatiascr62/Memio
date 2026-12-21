@@ -93,7 +93,13 @@ class MainActivity : Activity() {
 
     /** [base] y [baseColor]: la nota guardada al abrir el editor, para subir solo lo que cambió si es compartida. */
     private class Editor(val noteId: String?, val fromWidget: Int, val input: EditText, var color: Int, val initial: String,
-                         val base: List<NoteStore.Block>, val baseColor: Int)
+                         val base: List<NoteStore.Block>, val baseColor: Int) {
+        /** Adorno elegido (chinche o cinta) y su color; es solo de este teléfono, no se comparte. */
+        var deco = MemoWidget.DECO_NONE
+        var decoColor = 0
+        var initialDeco = "0|0"
+        fun decoChanged() = "$deco|$decoColor" != initialDeco
+    }
 
     /** Escuchas de las listas compartidas mientras la app está a la vista. */
     private var cloudListeners: List<ListenerRegistration> = emptyList()
@@ -435,7 +441,7 @@ class MainActivity : Activity() {
                     }.show()
             }, actionParams(false))
             card.addView(actions)
-            list.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            list.addView(decorated(note, card, 40), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 setMargins(0, dp(10), 0, dp(10))
             })
         }
@@ -780,6 +786,95 @@ class MainActivity : Activity() {
         }
     }
 
+    /** La tarjeta con su chinche o cinta encima, como en el widget. [pinSize]: alto de la chinche en dp. */
+    private fun decorated(note: JSONObject, card: View, pinSize: Int): View {
+        val deco = MemoWidget.deco(note)
+        if (deco == MemoWidget.DECO_NONE) return card
+        val image = MemoWidget.decoImage(deco, MemoWidget.decoColor(note))
+        val overlap = pinSize * 3 / 8
+        card.setPadding(card.paddingLeft, card.paddingTop + dp(overlap / 2 + 4), card.paddingRight, card.paddingBottom)
+        return FrameLayout(this).apply {
+            clipChildren = false
+            // La tarjeta baja lo justo para que el adorno quede mitad sobre el papel y mitad afuera.
+            addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(pinSize - overlap - 8)
+            })
+            val (w, h) = if (deco == MemoWidget.DECO_PIN) pinSize to pinSize else pinSize * 90 / 40 to pinSize * 41 / 40
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(image)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                elevation = dp(8).toFloat()
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, FrameLayout.LayoutParams(dp(w), dp(h), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        }
+    }
+
+    /** Elegir el adorno de la nota: ninguno, chinche o cinta, y su color. Se guarda junto con la nota. */
+    private fun chooseDeco(state: Editor) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        val kinds = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        val colors = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(0, dp(16), 0, dp(8)) }
+        val kindViews = mutableListOf<LinearLayout>()
+        val swatches = MemoWidget.decoColors.indices.map { i -> View(this).apply { contentDescription = getString(R.string.color_n, i + 1) } }
+        fun paint() {
+            listOf(MemoWidget.DECO_NONE, MemoWidget.DECO_PIN, MemoWidget.DECO_TAPE).forEachIndexed { i, kind ->
+                val view = kindViews[i]
+                view.background = GradientDrawable().apply {
+                    setColor(inkTint)
+                    cornerRadius = dp(14).toFloat()
+                    if (kind == state.deco) setStroke(dp(3), ink)
+                }
+                val image = view.getChildAt(0) as ImageView
+                if (kind == MemoWidget.DECO_NONE) image.setImageDrawable(null)
+                else image.setImageResource(MemoWidget.decoImage(kind, state.decoColor))
+            }
+            swatches.forEachIndexed { i, view ->
+                view.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(MemoWidget.decoColors[i])
+                    if (i == state.decoColor) setStroke(dp(3), ink) else setStroke(dp(1), Color.argb(60, 66, 48, 32))
+                }
+            }
+        }
+        listOf(MemoWidget.DECO_NONE to R.string.deco_none, MemoWidget.DECO_PIN to R.string.deco_pin, MemoWidget.DECO_TAPE to R.string.deco_tape)
+            .forEachIndexed { i, (kind, name) ->
+                val view = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setPadding(dp(6), dp(8), dp(6), dp(8))
+                    addView(ImageView(this@MainActivity).apply { scaleType = ImageView.ScaleType.FIT_CENTER },
+                        LinearLayout.LayoutParams(dp(64), dp(40)))
+                    addView(label(getString(name), 14f, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) })
+                    isClickable = true
+                    setOnClickListener {
+                        state.deco = kind
+                        paint()
+                    }
+                }
+                kindViews.add(view)
+                kinds.addView(view, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (i > 0) marginStart = dp(8)
+                })
+            }
+        swatches.forEachIndexed { i, view ->
+            view.setOnClickListener {
+                state.decoColor = i
+                // Elegir un color sin adorno pone la chinche, para que se vea el cambio.
+                if (state.deco == MemoWidget.DECO_NONE) state.deco = MemoWidget.DECO_PIN
+                paint()
+            }
+            colors.addView(view, LinearLayout.LayoutParams(dp(34), dp(34)).apply { setMargins(dp(6), 0, dp(6), 0) })
+        }
+        box.addView(kinds)
+        box.addView(colors)
+        paint()
+        AlertDialog.Builder(this).setTitle(R.string.deco_title).setView(box)
+            .setPositiveButton(R.string.deco_done, null).show()
+    }
+
     /** Todas las notas en mosaico de dos columnas, como post-its. Tocar una la abre. */
     private fun showBoard() {
         editor = null
@@ -823,8 +918,9 @@ class MainActivity : Activity() {
             val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = gap
             }
-            if (leftHeight <= rightHeight) { left.addView(card, params); leftHeight += height }
-            else { right.addView(card, params); rightHeight += height }
+            val view = decorated(note, card, 32)
+            if (leftHeight <= rightHeight) { left.addView(view, params); leftHeight += height }
+            else { right.addView(view, params); rightHeight += height }
         }
         root.addView(ScrollView(this).apply { addView(columns) }, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
@@ -940,6 +1036,9 @@ class MainActivity : Activity() {
         val stored = noteId?.let { id -> notes().let { it.optJSONObject(NoteStore.indexOf(it, id)) } }
         val state = Editor(noteId, fromWidget, input, color, initial,
             stored?.let { NoteStore.blocks(it) } ?: emptyList(), stored?.optInt("color", 0) ?: color)
+        state.deco = MemoWidget.deco(stored)
+        state.decoColor = MemoWidget.decoColor(stored)
+        state.initialDeco = "${state.deco}|${state.decoColor}"
         editor = state
 
         // Tocar una casilla la tilda; tocar una imagen ofrece quitarla. Si el dedo se movió, era para desplazar.
@@ -1004,7 +1103,7 @@ class MainActivity : Activity() {
         }
         onCursorMoved = { paintTaskButton() }
         paintTaskButton()
-        palette.addView(taskButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(4) })
+        palette.addView(taskButton, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(3) })
         val swatches = MemoWidget.colors.indices.map { i -> View(this).apply { contentDescription = getString(R.string.color_n, i + 1) } }
         // El color elegido se marca con un borde oscuro.
         fun paintSwatches() = swatches.forEachIndexed { i, view ->
@@ -1020,12 +1119,15 @@ class MainActivity : Activity() {
                 input.background = noteBackground(i)
                 paintSwatches()
             }
-            palette.addView(view, LinearLayout.LayoutParams(dp(32), dp(32)).apply { setMargins(dp(5), 0, dp(5), 0) })
+            palette.addView(view, LinearLayout.LayoutParams(dp(30), dp(30)).apply { setMargins(dp(4), 0, dp(4), 0) })
         }
         paintSwatches()
         palette.addView(pillButton("🔔", ink, fill = inkTint, size = 18f, radius = 22) { reminderForCurrentLine(input) }.apply {
             contentDescription = getString(R.string.reminder)
-        }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(4) })
+        }, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(3) })
+        palette.addView(pillButton("📌", ink, fill = inkTint, size = 18f, radius = 22) { chooseDeco(state) }.apply {
+            contentDescription = getString(R.string.deco_title)
+        }, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(3) })
         root.addView(palette)
 
         val tools = LinearLayout(this).apply { setPadding(0, dp(12), 0, 0) }
@@ -1113,7 +1215,7 @@ class MainActivity : Activity() {
 
     private fun closeEditor() {
         val state = editor ?: return
-        if (snapshot(readBlocks(state.input.text), state.color) == state.initial) {
+        if (snapshot(readBlocks(state.input.text), state.color) == state.initial && !state.decoChanged()) {
             showHome()
             return
         }
@@ -1129,7 +1231,7 @@ class MainActivity : Activity() {
             showHome()
             return
         }
-        if (snapshot(blocks, state.color) == state.initial) {
+        if (snapshot(blocks, state.color) == state.initial && !state.decoChanged()) {
             showHome()
             return
         }
@@ -1142,6 +1244,8 @@ class MainActivity : Activity() {
             .put("text", NoteStore.plainText(blocks))
             .put("color", state.color)
             .put("blocks", NoteStore.blocksToJson(blocks))
+            .put("deco", state.deco)
+            .put("deco_color", state.decoColor)
         if (index < 0) updated.put(note)
         save(updated)
         val listId = note.optString("shared")

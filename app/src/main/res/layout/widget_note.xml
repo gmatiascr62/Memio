@@ -1,7 +1,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent">
     <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
         <!-- Lugar transparente arriba de la nota para que la chinche o la cinta sobresalgan del papel. Solo se ve si la nota tiene adorno. -->
-        <View android:id="@+id/deco_space" android:layout_width="match_parent" android:layout_height="14dp" android:visibility="gone"/>
+        <FrameLayout android:id="@+id/deco_space" android:layout_width="match_parent" android:layout_height="14dp" android:visibility="gone"/>
         <FrameLayout android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:padding="6dp" android:clipToOutline="true" android:background="@drawable/note_background">
             <!-- paddingBottom: la última línea se puede deslizar por encima de la marca «Nooti». -->
             <ListView android:id="@+id/note_list" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingBottom="20dp" android:clipToPadding="false" android:divider="@null" android:dividerHeight="0dp" android:scrollbars="none" android:listSelector="@android:color/transparent"/>

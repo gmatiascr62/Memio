@@ -541,7 +541,8 @@ class MainActivity : Activity() {
         val existing = noteId?.let { all.optJSONObject(NoteStore.indexOf(all, it)) }
         val blocks = existing?.let { NoteStore.blocks(it) } ?: emptyList()
         val color = (existing?.optInt("color", 0) ?: 0).coerceIn(MemoWidget.colors.indices)
-        showEditor(existing?.optString("id"), fromWidget, blocks, color, snapshot(blocks, color))
+        // Sin [initial]: se toma tal como queda en el editor, así cerrar sin tocar nada no pregunta si descartar.
+        showEditor(existing?.optString("id"), fromWidget, blocks, color, null)
     }
 
     private fun snapshot(blocks: List<NoteStore.Block>, color: Int) = "$color|${NoteStore.blocksToJson(blocks)}"
@@ -995,7 +996,7 @@ class MainActivity : Activity() {
         return card to lines
     }
 
-    private fun showEditor(noteId: String?, fromWidget: Int, blocks: List<NoteStore.Block>, color: Int, initial: String) {
+    private fun showEditor(noteId: String?, fromWidget: Int, blocks: List<NoteStore.Block>, color: Int, initial: String?) {
         adBar = null
         board = false
         val root = LinearLayout(this).apply {
@@ -1034,7 +1035,9 @@ class MainActivity : Activity() {
         }
         root.addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(12) })
         val stored = noteId?.let { id -> notes().let { it.optJSONObject(NoteStore.indexOf(it, id)) } }
-        val state = Editor(noteId, fromWidget, input, color, initial,
+        // La nota guardada puede diferir en detalles (espacios, líneas sueltas) de cómo la lee el editor;
+        // se compara contra lo que el editor muestra al abrir.
+        val state = Editor(noteId, fromWidget, input, color, initial ?: snapshot(readBlocks(input.text), color),
             stored?.let { NoteStore.blocks(it) } ?: emptyList(), stored?.optInt("color", 0) ?: color)
         state.deco = MemoWidget.deco(stored)
         state.decoColor = MemoWidget.decoColor(stored)
